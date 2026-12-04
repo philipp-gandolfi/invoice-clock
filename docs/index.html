@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>invoice-clock calculator: what waiting and early payment really cost</title>
+<meta name="description" content="Turn a quick-pay fee, an early-payment discount or a waiting time into a yearly rate. Runs in your browser; nothing is sent anywhere.">
+<meta property="og:title" content="invoice-clock calculator">
+<meta property="og:description" content="A 3% fee for being paid 33 days earlier costs about 34% a year. Check your own offer in the browser.">
+<meta property="og:image" content="https://philipp-gandolfi.github.io/invoice-clock/social-preview.png">
+<meta property="og:url" content="https://philipp-gandolfi.github.io/invoice-clock/">
+<meta name="twitter:card" content="summary_large_image">
+<style>
+  :root {
+    --ink: #1b1b1b; --muted: #545454; --line: #d9d9d9; --paper: #ffffff; --wash: #fbf7ea;
+    --accent: #f4c430; --accent-deep: #8a6a00; --error: #a30000;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--paper); color: var(--ink);
+    font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+  header { border-top: 8px solid var(--accent); padding: 2.5rem 1.25rem 1rem; max-width: 46rem; margin: 0 auto; }
+  header p.kicker { margin: 0; font-size: .8rem; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+  h1 { font-size: 2rem; line-height: 1.2; margin: .35rem 0 .75rem; }
+  main { max-width: 46rem; margin: 0 auto; padding: 0 1.25rem 2rem; }
+  section { border: 1px solid var(--line); border-left: 6px solid var(--accent); border-radius: 6px; padding: 1.25rem 1.25rem 1rem; margin: 1.5rem 0; }
+  h2 { font-size: 1.25rem; margin: 0 0 .25rem; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: .9rem 1rem; margin: 1rem 0; }
+  label { display: block; font-weight: 600; font-size: .92rem; margin-bottom: .25rem; }
+  .hint { display: block; font-weight: 400; color: var(--muted); font-size: .82rem; }
+  input { width: 100%; font: inherit; padding: .5rem .6rem; border: 1px solid #8f8f8f; border-radius: 4px; }
+  input:focus, button:focus { outline: 3px solid var(--accent-deep); outline-offset: 1px; }
+  .presets { display: flex; flex-wrap: wrap; gap: .5rem; margin: .5rem 0 0; }
+  button { font: inherit; font-size: .88rem; padding: .35rem .7rem; border: 1px solid var(--accent-deep); background: var(--wash); color: var(--ink); border-radius: 999px; cursor: pointer; }
+  output { display: block; background: var(--wash); border-radius: 4px; padding: .9rem 1rem; font-size: 1.05rem; }
+  output strong { font-size: 1.3rem; }
+  output.error { color: var(--error); }
+  footer { max-width: 46rem; margin: 0 auto; padding: 1rem 1.25rem 3rem; color: var(--muted); font-size: .88rem; border-top: 1px solid var(--line); }
+  a { color: inherit; }
+</style>
+</head>
+<body>
+<header>
+  <p class="kicker">invoice-clock · calculator</p>
+  <h1>What waiting and early payment really cost</h1>
+  <p>A fee for faster payment looks small until you turn it into a yearly rate. Enter an offer or a waiting time below. Everything is calculated in your browser.</p>
+</header>
+<main>
+  <section aria-labelledby="early-title">
+    <h2 id="early-title">What does early payment really cost?</h2>
+    <p>Quick pay, factoring or an early-payment discount: you give up a fee to be paid sooner.</p>
+    <div class="presets" role="group" aria-label="Examples">
+      <button type="button" data-fee="3" data-normal="35" data-paid="2">Quick pay 3%, 35 → 2 days</button>
+      <button type="button" data-fee="2.5" data-normal="35" data-paid="1">Factoring 2.5%, 35 → 1 day</button>
+      <button type="button" data-fee="2" data-normal="30" data-paid="10">Discount 2/10 net 30</button>
+    </div>
+    <div class="grid">
+      <div><label for="fee">Fee, in percent</label><input id="fee" type="number" inputmode="decimal" min="0" max="99" step="0.1" value="3"></div>
+      <div><label for="normal">Normally paid after<span class="hint">days</span></label><input id="normal" type="number" inputmode="numeric" min="1" step="1" value="35"></div>
+      <div><label for="paid">Paid early after<span class="hint">days</span></label><input id="paid" type="number" inputmode="numeric" min="0" step="1" value="2"></div>
+      <div><label for="reference">Compare with a yearly rate of<span class="hint">percent; default: 3-month U.S. Treasury bill, October 2026 average (FRED, TB3MS)</span></label><input id="reference" type="number" inputmode="decimal" min="0" step="0.01" value="4.05"></div>
+    </div>
+    <output id="early-result" for="fee normal paid reference" aria-live="polite"></output>
+  </section>
+
+  <section aria-labelledby="wait-title">
+    <h2 id="wait-title">What does waiting cost?</h2>
+    <p>Money that is earned but not yet paid could be earning interest, or paying down a credit line.</p>
+    <div class="grid">
+      <div><label for="amount">Invoice amount</label><input id="amount" type="number" inputmode="decimal" min="0" step="100" value="100000"></div>
+      <div><label for="days">Days of waiting</label><input id="days" type="number" inputmode="numeric" min="0" step="1" value="90"></div>
+      <div><label for="rate">Yearly rate, in percent<span class="hint">what the money would earn, or what your credit line costs</span></label><input id="rate" type="number" inputmode="decimal" min="0" step="0.01" value="4.05"></div>
+    </div>
+    <output id="wait-result" for="amount days rate" aria-live="polite"></output>
+  </section>
+
+  <p>The formulas: simple yearly cost = fee ÷ (1 − fee) × 365 ÷ days earlier; compounded = (1 ÷ (1 − fee)) ^ (365 ÷ days earlier) − 1. The same formulas run in the <a href="https://github.com/philipp-gandolfi/invoice-clock">invoice-clock command line</a> and are tested against the same reference values.</p>
+</main>
+<footer>
+  <p>Runs in your browser. No tracking, no cookies, and nothing you type leaves this page. Illustrations only, not financial or legal advice.</p>
+  <p>Independent open-source project by Philipp Gandolfi, Gandolfi Insight · Apache 2.0 · <a href="https://github.com/philipp-gandolfi/invoice-clock">Source on GitHub</a></p>
+</footer>
+<script src="calc.js"></script>
+<script>
+  (function () {
+    "use strict";
+    var calc = window.InvoiceClock;
+    var byId = function (id) { return document.getElementById(id); };
+    var pct = function (value, digits) { return (value * 100).toFixed(digits === undefined ? 1 : digits) + "%"; };
+    var plain = function (value) { return (value * 100).toFixed(2).replace(/\.?0+$/, "") + "%"; };
+    var money = function (value) { return value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
+
+    function early() {
+      var out = byId("early-result");
+      try {
+        var fee = Number(byId("fee").value) / 100;
+        var earlier = Number(byId("normal").value) - Number(byId("paid").value);
+        var cost = calc.earlyPaymentCost(fee, earlier);
+        var text = "You give up " + plain(fee) + " to be paid " + earlier + " days earlier. As a yearly rate, that is <strong>" +
+          pct(cost.simple) + "</strong> simple, or " + pct(cost.compound) + " compounded.";
+        var reference = Number(byId("reference").value) / 100;
+        if (reference > 0) {
+          text += " That is " + (cost.simple / reference).toFixed(1) + " times a yearly rate of " + plain(reference) + ".";
+        }
+        out.className = "";
+        out.innerHTML = text;
+      } catch (error) {
+        out.className = "error";
+        out.textContent = error.message;
+      }
+    }
+
+    function wait() {
+      var out = byId("wait-result");
+      try {
+        var cost = calc.costOfWaiting(Number(byId("amount").value), Number(byId("rate").value) / 100, Number(byId("days").value));
+        out.className = "";
+        out.innerHTML = "Waiting " + cost.days + " days on " + money(cost.amount) + " costs about <strong>" + money(cost.compound) +
+          "</strong> compounded, or " + money(cost.simple) + " simple, at " + plain(cost.annualRate) + " a year.";
+      } catch (error) {
+        out.className = "error";
+        out.textContent = error.message;
+      }
+    }
+
+    ["fee", "normal", "paid", "reference"].forEach(function (id) { byId(id).addEventListener("input", early); });
+    ["amount", "days", "rate"].forEach(function (id) { byId(id).addEventListener("input", wait); });
+    Array.prototype.forEach.call(document.querySelectorAll(".presets button"), function (button) {
+      button.addEventListener("click", function () {
+        byId("fee").value = button.dataset.fee;
+        byId("normal").value = button.dataset.normal;
+        byId("paid").value = button.dataset.paid;
+        early();
+      });
+    });
+    early();
+    wait();
+  })();
+</script>
+</body>
+</html>

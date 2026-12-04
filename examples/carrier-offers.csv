@@ -1,0 +1,8 @@
+# SYNTHETIC MODEL DATA. No real records.
+# Fictional offers to a trucking carrier: quick pay, factoring and an early-payment discount.
+offer_id,description,fee_percent,standard_days,paid_after_days
+Q1,Broker 1 quick pay,3,35,2
+Q2,Broker 2 quick pay,2,35,2
+Q3,Broker 3 quick pay,5,45,5
+F1,"Factoring, flat fee",2.5,35,1
+T1,Early-payment discount 2/10 net 30,2,30,10

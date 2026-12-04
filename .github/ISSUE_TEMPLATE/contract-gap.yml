@@ -1,0 +1,22 @@
+name: Gap in the data contract
+description: A date, field or rule the contract misses, or one that does not fit your system.
+labels: [contract]
+body:
+  - type: markdown
+    attributes:
+      value: "Please use synthetic or anonymized examples only. No real names, account numbers or personal data."
+  - type: textarea
+    id: gap
+    attributes:
+      label: What is missing or does not fit?
+    validations:
+      required: true
+  - type: textarea
+    id: example
+    attributes:
+      label: A few synthetic rows that show it
+      render: csv
+  - type: input
+    id: system
+    attributes:
+      label: Which system produces your export? (optional)

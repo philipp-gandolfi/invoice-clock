@@ -1,0 +1,20 @@
+cff-version: 1.2.0
+message: "If you use invoice-clock, please cite it as below."
+title: "invoice-clock"
+abstract: "Measures how long money waits between invoice and payment, checks the dates behind each number, and prices every day of waiting. Open data contract, command line and browser calculator."
+type: software
+authors:
+  - family-names: "Gandolfi"
+    given-names: "Philipp"
+    orcid: "https://orcid.org/0009-0001-6326-384X"
+version: "0.1.0"
+license: Apache-2.0
+repository-code: "https://github.com/philipp-gandolfi/invoice-clock"
+url: "https://philipp-gandolfi.github.io/invoice-clock/"
+keywords:
+  - payments
+  - accounts payable
+  - prompt payment
+  - public finance
+  - data quality
+  - data contract

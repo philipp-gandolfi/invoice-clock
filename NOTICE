@@ -1,0 +1,12 @@
+invoice-clock
+Copyright 2026 Gandolfi Insight, Pratteln, Switzerland
+
+Licensed under the Apache License, Version 2.0 (see LICENSE). The license covers this whole
+repository: the code, the data contract in contract/, the calculator in docs/, the synthetic
+examples and reports in examples/, and the case study in case-studies/.
+
+All data in examples/ is synthetic and marked SYNTHETIC MODEL DATA. The city, its units, the
+vendors and the offers are fictional.
+
+Independent open-source project. Not affiliated with or endorsed by the City of Chicago, its
+Office of Inspector General, or Cook County.

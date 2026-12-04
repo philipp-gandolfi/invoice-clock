@@ -1,0 +1,210 @@
+"""The open data contract: fields, profiles, the date chain and file metadata.
+
+The human-readable contract is contract/invoice-clock.contract.yaml. The tests check
+that this module and that file say the same thing.
+"""
+
+from __future__ import annotations
+
+import csv
+import re
+from dataclasses import dataclass, field
+from datetime import date
+from pathlib import Path
+
+CONTRACT_VERSION = "0.1"
+
+#: Every date the contract knows, in the order a payment moves through them.
+DATE_FIELDS: tuple[str, ...] = (
+    "service_date",
+    "invoice_date",
+    "received_date",
+    "approved_date",
+    "finance_received_date",
+    "due_date",
+    "paid_date",
+)
+#: Dates that must never run backwards. A missing optional date is skipped.
+CHAIN: tuple[str, ...] = (
+    "invoice_date",
+    "received_date",
+    "approved_date",
+    "finance_received_date",
+    "paid_date",
+)
+FIELDS: tuple[str, ...] = (
+    "record_id",
+    "payer_unit",
+    "payee_id",
+    "payee_size",
+    "amount",
+    "currency",
+    *DATE_FIELDS,
+)
+PAYEE_SIZES: tuple[str, ...] = ("small", "mwdbe", "other")
+META_KEYS: tuple[str, ...] = ("profile", "export_date", "window")
+
+ISO_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+CURRENCY = re.compile(r"^[A-Z]{3}$")
+AMOUNT = re.compile(r"^-?\d+(\.\d+)?$")
+
+
+@dataclass(frozen=True)
+class Profile:
+    """What a file must contain, and which date anchors its reporting window."""
+
+    name: str
+    required: tuple[str, ...]
+    anchor: str
+    description: str
+
+
+PROFILES: dict[str, Profile] = {
+    "payer": Profile(
+        name="payer",
+        required=(
+            "record_id",
+            "payer_unit",
+            "payee_id",
+            "amount",
+            "currency",
+            "invoice_date",
+            "received_date",
+            "finance_received_date",
+            "paid_date",
+        ),
+        anchor="paid_date",
+        description="A payer's payment export: one row per paid invoice.",
+    ),
+    "vendor": Profile(
+        name="vendor",
+        required=("record_id", "payer_unit", "payee_id", "amount", "currency", "invoice_date"),
+        anchor="invoice_date",
+        description="A vendor's own list of invoices, paid and open.",
+    ),
+}
+
+
+class ContractError(ValueError):
+    """The file cannot be read against the contract at all."""
+
+
+@dataclass(frozen=True)
+class Row:
+    """One data row and the file line it came from."""
+
+    line: int
+    values: dict[str, str]
+    cells: int
+
+    def get(self, name: str) -> str:
+        return self.values.get(name, "").strip()
+
+
+@dataclass
+class Export:
+    """A file read against the contract."""
+
+    source: str
+    profile: Profile
+    header: tuple[str, ...]
+    rows: list[Row]
+    export_date: date | None = None
+    window: tuple[date, date] | None = None
+    notes: list[str] = field(default_factory=list)
+
+
+def parse_date(text: str) -> date | None:
+    """Read an ISO calendar date (YYYY-MM-DD); anything else is None."""
+    text = text.strip()
+    if not ISO_DATE.match(text):
+        return None
+    try:
+        return date.fromisoformat(text)
+    except ValueError:
+        return None
+
+
+def parse_window(text: str) -> tuple[date, date]:
+    """Read a reporting window written as START..END."""
+    parts = [part.strip() for part in text.split("..")]
+    if len(parts) != 2:
+        raise ContractError(f"window must be START..END, got {text!r}")
+    start, end = parse_date(parts[0]), parse_date(parts[1])
+    if start is None or end is None or end < start:
+        raise ContractError(f"window must be two ISO dates in order, got {text!r}")
+    return start, end
+
+
+def read_export(
+    path: Path | str,
+    *,
+    profile: str | None = None,
+    export_date: date | None = None,
+    window: tuple[date, date] | None = None,
+) -> Export:
+    """Read a CSV file against the contract."""
+    path = Path(path)
+    try:
+        text = path.read_text(encoding="utf-8-sig")
+    except OSError as error:
+        raise ContractError(f"{path}: {error.strerror or error}") from error
+    return parse_export(
+        text, source=path.name, profile=profile, export_date=export_date, window=window
+    )
+
+
+def parse_export(
+    text: str,
+    *,
+    source: str = "<text>",
+    profile: str | None = None,
+    export_date: date | None = None,
+    window: tuple[date, date] | None = None,
+) -> Export:
+    """Parse CSV text: leading '# key: value' lines, one header row, data rows."""
+    lines = text.splitlines()
+    meta: dict[str, str] = {}
+    notes: list[str] = []
+    index = 0
+    while index < len(lines) and (lines[index].startswith("#") or not lines[index].strip()):
+        body = lines[index].lstrip("#").strip()
+        match = re.match(r"^([a-z_]+)\s*:\s*(.+)$", body)
+        if match and match.group(1) in META_KEYS:
+            meta[match.group(1)] = match.group(2).strip()
+        elif body:
+            notes.append(body)
+        index += 1
+    if index >= len(lines):
+        raise ContractError(f"{source}: no header row")
+
+    header = tuple(cell.strip() for cell in next(csv.reader([lines[index]])))
+    name = profile or meta.get("profile", "payer")
+    if name not in PROFILES:
+        raise ContractError(f"{source}: unknown profile {name!r}; use one of {', '.join(PROFILES)}")
+    chosen = PROFILES[name]
+    missing = [column for column in chosen.required if column not in header]
+    if missing:
+        raise ContractError(
+            f"{source}: the {chosen.name} profile needs the column(s) {', '.join(missing)}"
+        )
+
+    if export_date is None and "export_date" in meta:
+        export_date = parse_date(meta["export_date"])
+        if export_date is None:
+            raise ContractError(f"{source}: export_date must be an ISO date")
+    if window is None and "window" in meta:
+        window = parse_window(meta["window"])
+
+    rows: list[Row] = []
+    for number, line in enumerate(lines[index + 1 :], start=index + 2):
+        if not line.strip():
+            continue
+        cells = next(csv.reader([line]))
+        padded = cells + [""] * (len(header) - len(cells))
+        rows.append(Row(number, dict(zip(header, padded, strict=False)), len(cells)))
+
+    unknown = [column for column in header if column not in FIELDS]
+    if unknown:
+        notes.append(f"columns outside the contract are ignored: {', '.join(unknown)}")
+    return Export(source, chosen, header, rows, export_date, window, notes)

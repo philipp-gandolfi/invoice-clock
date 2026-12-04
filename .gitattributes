@@ -1,0 +1,4 @@
+* text=auto eol=lf
+examples/reports/*.md linguist-generated=true
+examples/*.csv linguist-generated=true
+*.png binary

@@ -1,0 +1,10 @@
+name: Question about the calculator
+description: A result you did not expect, or an offer the calculator cannot express.
+labels: [calculator]
+body:
+  - type: textarea
+    id: inputs
+    attributes:
+      label: What did you enter, and what did you expect?
+    validations:
+      required: true

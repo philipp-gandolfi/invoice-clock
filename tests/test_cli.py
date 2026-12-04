@@ -1,0 +1,127 @@
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from invoice_clock.cli import main
+
+ROOT = Path(__file__).resolve().parent.parent
+CITY = ROOT / "examples" / "model-city-2024h1.csv"
+VENDOR = ROOT / "examples" / "vendor-view.csv"
+
+
+def test_check_fails_on_the_model_export_and_writes_a_report(tmp_path: Path, capsys) -> None:
+    report = tmp_path / "check.md"
+    assert main(["check", str(CITY), "--report", str(report)]) == 1
+    assert "FAIL: 41 errors on 41 rows" in capsys.readouterr().out
+    text = report.read_text()
+    for rule in ("IC-001", "IC-002", "IC-003", "IC-004", "IC-005", "IC-006", "IC-007", "IC-008"):
+        assert f"| {rule} |" in text
+    assert "SYNTHETIC MODEL DATA" in text
+
+
+def test_check_passes_on_the_vendor_view(capsys) -> None:
+    assert main(["check", str(VENDOR)]) == 0
+    assert capsys.readouterr().out.splitlines()[1].startswith("PASS")
+
+
+def test_check_writes_json(tmp_path: Path) -> None:
+    target = tmp_path / "check.json"
+    main(["check", str(CITY), "--json", str(target)])
+    data = json.loads(target.read_text())
+    assert data["counts"]["error"] == 41
+    assert data["passed"] is False
+
+
+def test_measure_labels_every_stretch(capsys, tmp_path: Path) -> None:
+    target = tmp_path / "measure.json"
+    assert main(["measure", str(CITY), "--json", str(target)]) == 0
+    out = capsys.readouterr().out
+    assert "check: 41 errors on 41 rows; those rows are left out" in out
+    for stretch in ("intake", "review", "handoff", "finance", "department", "total", "vendor_wait"):
+        assert stretch in out
+    labels = [item["label"] for item in json.loads(target.read_text())["stretches"]]
+    assert (
+        "finance: finance_received_date -> paid_date, calendar days, n=1959, left out=41" in labels
+    )
+
+
+def test_measure_in_business_days_with_holidays(tmp_path: Path, capsys) -> None:
+    holidays = tmp_path / "holidays.txt"
+    days = ["2024-01-01", "2024-01-15", "2024-02-19", "2024-05-27", "2024-06-19"]
+    holidays.write_text("# US federal holidays, first half of 2024\n" + "\n".join(days) + "\n")
+    assert main(["measure", str(CITY), "--days", "business", "--holidays", str(holidays)]) == 0
+    assert "business days" in capsys.readouterr().out
+
+
+def test_measure_by_unit_writes_a_section_per_unit(tmp_path: Path) -> None:
+    report = tmp_path / "by-unit.md"
+    main(["measure", str(CITY), "--by", "payer_unit", "--report", str(report)])
+    text = report.read_text()
+    assert text.count("\n## Unit ") == 8
+
+
+@pytest.mark.parametrize(
+    "args, expected",
+    [
+        (["--fee", "3", "--days-earlier", "33"], ["34.2% simple", "40.1% compounded"]),
+        (["--terms", "2/10 net 30"], ["37.2% simple", "44.6% compounded"]),
+        (["--fee", "3%", "--days-earlier", "33", "--rate", "4.05"], ["8.4 times as high"]),
+        (["--amount", "100000", "--days", "90", "--rate", "4.05"], ["costs 998.63 simple"]),
+    ],
+)
+def test_price(args: list[str], expected: list[str], capsys) -> None:
+    assert main(["price", *args]) == 0
+    out = capsys.readouterr().out
+    for text in expected:
+        assert text in out
+
+
+def test_price_offers_writes_a_table(tmp_path: Path) -> None:
+    report = tmp_path / "offers.md"
+    offers = ROOT / "examples" / "carrier-offers.csv"
+    assert main(["price", "--offers", str(offers), "--rate", "4.05", "--report", str(report)]) == 0
+    assert "| Q1 | Broker 1 quick pay | 3% | 35 | 2 | 33 | 34.2% | 40.1% |" in report.read_text()
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["price", "--fee", "3"],
+        ["price", "--amount", "100"],
+        ["check"],
+        ["check", str(CITY), "--window", "2024-06-30", "soon"],
+    ],
+)
+def test_incomplete_commands_stop_with_status_2(args: list[str]) -> None:
+    with pytest.raises(SystemExit) as stopped:
+        main(args)
+    assert stopped.value.code == 2
+
+
+def test_a_missing_file_ends_with_status_2(capsys) -> None:
+    assert main(["check", str(ROOT / "nowhere.csv")]) == 2
+    assert "invoice-clock:" in capsys.readouterr().err
+
+
+def test_impossible_prices_end_with_status_2() -> None:
+    assert main(["price", "--fee", "100", "--days-earlier", "10"]) == 2
+    assert main(["price", "--terms", "2/30 net 10"]) == 2
+
+
+def test_contract_lists_the_rules(capsys) -> None:
+    assert main(["contract"]) == 0
+    out = capsys.readouterr().out
+    assert "IC-001" in out and "IC-008" in out
+
+
+def test_the_package_runs_as_a_module() -> None:
+    done = subprocess.run(
+        [sys.executable, "-m", "invoice_clock", "--version"],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert done.stdout.strip() == "invoice-clock 0.1.0"

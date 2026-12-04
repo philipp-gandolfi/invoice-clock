@@ -1,0 +1,16 @@
+{
+  "note": "Reference values shared by the Python tests (tests/test_price.py) and the calculator tests (tests/js/calc.test.cjs). Rates are fractions per year; tolerance is half a tenth of a percentage point.",
+  "rate_tolerance": 0.0005,
+  "money_tolerance": 0.05,
+  "early_payment": [
+    {"label": "Quick pay, 3% fee, paid 33 days earlier", "fee": 0.03, "days_earlier": 33, "simple": 0.342, "compound": 0.401},
+    {"label": "Quick pay, 2% fee, paid 33 days earlier", "fee": 0.02, "days_earlier": 33, "simple": 0.226, "compound": 0.250},
+    {"label": "Quick pay, 5% fee, paid 40 days earlier", "fee": 0.05, "days_earlier": 40, "simple": 0.480, "compound": 0.597}
+  ],
+  "terms": [
+    {"terms": "2/10 net 30", "fee": 0.02, "discount_days": 10, "net_days": 30, "simple": 0.372, "compound": 0.446}
+  ],
+  "waiting": [
+    {"label": "1 million for one day at 4.24% a year", "amount": 1000000, "rate": 0.0424, "days": 1, "compound": 113.8}
+  ]
+}

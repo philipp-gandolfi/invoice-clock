@@ -1,0 +1,30 @@
+# SYNTHETIC MODEL DATA. No real records.
+# One fictional small contractor's own invoices to two units, paid and open.
+# profile: vendor
+# export_date: 2024-07-15
+# window: 2024-01-01..2024-06-30
+record_id,payer_unit,payee_id,payee_size,amount,currency,invoice_date,due_date,paid_date
+A-001,Unit C,Vendor A,small,5959.77,USD,2024-01-08,2024-03-08,2024-03-12
+A-002,Unit C,Vendor A,small,12988.84,USD,2024-01-15,2024-03-15,2024-03-03
+A-003,Unit G,Vendor A,small,3952.28,USD,2024-01-22,2024-03-22,2024-04-04
+A-004,Unit C,Vendor A,small,10333.01,USD,2024-01-30,2024-03-30,2024-03-12
+A-005,Unit C,Vendor A,small,13370.54,USD,2024-02-05,2024-04-05,2024-02-28
+A-006,Unit G,Vendor A,small,5916.83,USD,2024-02-15,2024-04-15,2024-04-16
+A-007,Unit C,Vendor A,small,14990.20,USD,2024-02-21,2024-04-21,2024-04-07
+A-008,Unit C,Vendor A,small,7773.88,USD,2024-02-29,2024-04-29,2024-04-12
+A-009,Unit G,Vendor A,small,4084.26,USD,2024-03-05,2024-05-04,2024-06-07
+A-010,Unit C,Vendor A,small,3999.10,USD,2024-03-14,2024-05-13,2024-06-17
+A-011,Unit C,Vendor A,small,13810.84,USD,2024-03-20,2024-05-19,2024-04-13
+A-012,Unit G,Vendor A,small,17583.29,USD,2024-03-25,2024-05-24,2024-05-13
+A-013,Unit C,Vendor A,small,12243.92,USD,2024-04-04,2024-06-03,2024-06-06
+A-014,Unit C,Vendor A,small,11448.96,USD,2024-04-10,2024-06-09,2024-06-03
+A-015,Unit G,Vendor A,small,6985.51,USD,2024-04-15,2024-06-14,
+A-016,Unit C,Vendor A,small,15757.42,USD,2024-04-22,2024-06-21,2024-06-10
+A-017,Unit C,Vendor A,small,15428.71,USD,2024-04-29,2024-06-28,2024-05-30
+A-018,Unit G,Vendor A,small,8237.80,USD,2024-05-07,2024-07-06,
+A-019,Unit C,Vendor A,small,13094.99,USD,2024-05-14,2024-07-13,2024-06-15
+A-020,Unit C,Vendor A,small,11941.53,USD,2024-05-20,2024-07-19,2024-06-13
+A-021,Unit G,Vendor A,small,9665.03,USD,2024-05-28,2024-07-27,
+A-022,Unit C,Vendor A,small,17837.61,USD,2024-06-05,2024-08-04,
+A-023,Unit C,Vendor A,small,14528.00,USD,2024-06-11,2024-08-10,2024-07-13
+A-024,Unit G,Vendor A,small,15237.94,USD,2024-06-18,2024-08-17,

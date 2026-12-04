@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/philipp-gandolfi/invoice-clock/contract/invoice-clock.schema.json",
+  "title": "invoice-clock record, contract version 0.1",
+  "description": "One CSV row read as an object of strings. The top level is the vendor profile; $defs/payerRecord adds the dates a payer's payment export must carry. Order along the date chain, the export date and the reporting window are checked by invoice-clock check, not by this schema.",
+  "$ref": "#/$defs/vendorRecord",
+  "$defs": {
+    "isoDate": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+    },
+    "optionalDate": {
+      "anyOf": [
+        {"$ref": "#/$defs/isoDate"},
+        {"type": "string", "maxLength": 0}
+      ]
+    },
+    "vendorRecord": {
+      "type": "object",
+      "required": ["record_id", "payer_unit", "payee_id", "amount", "currency", "invoice_date"],
+      "properties": {
+        "record_id": {"type": "string", "minLength": 1},
+        "payer_unit": {"type": "string", "minLength": 1},
+        "payee_id": {"type": "string", "minLength": 1},
+        "payee_size": {"type": "string", "enum": ["", "small", "mwdbe", "other"]},
+        "amount": {"type": "string", "pattern": "^[0-9]+(\\.[0-9]+)?$"},
+        "currency": {"type": "string", "pattern": "^[A-Z]{3}$"},
+        "service_date": {"$ref": "#/$defs/optionalDate"},
+        "invoice_date": {"$ref": "#/$defs/isoDate"},
+        "received_date": {"$ref": "#/$defs/optionalDate"},
+        "approved_date": {"$ref": "#/$defs/optionalDate"},
+        "finance_received_date": {"$ref": "#/$defs/optionalDate"},
+        "due_date": {"$ref": "#/$defs/optionalDate"},
+        "paid_date": {"$ref": "#/$defs/optionalDate"}
+      }
+    },
+    "payerRecord": {
+      "allOf": [
+        {"$ref": "#/$defs/vendorRecord"},
+        {
+          "required": ["received_date", "finance_received_date", "paid_date"],
+          "properties": {
+            "received_date": {"$ref": "#/$defs/isoDate"},
+            "finance_received_date": {"$ref": "#/$defs/isoDate"},
+            "paid_date": {"$ref": "#/$defs/isoDate"}
+          }
+        }
+      ]
+    }
+  }
+}

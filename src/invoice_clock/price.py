@@ -1,0 +1,110 @@
+"""price: what a day of waiting costs, and what paying for speed really costs a year."""
+
+from __future__ import annotations
+
+import csv
+import re
+from dataclasses import dataclass
+from pathlib import Path
+
+TERMS = re.compile(
+    r"^\s*(?P<fee>\d+(?:\.\d+)?)\s*/\s*(?P<discount>\d+)\s*,?\s*(?:net|n)\s*/?\s*(?P<net>\d+)\s*$",
+    re.IGNORECASE,
+)
+
+
+@dataclass(frozen=True)
+class OfferCost:
+    """The yearly cost of giving up a fee to be paid some days earlier."""
+
+    fee: float
+    days_earlier: float
+    simple: float
+    compound: float
+
+
+@dataclass(frozen=True)
+class WaitCost:
+    """What an amount could have earned at a yearly rate while it waited."""
+
+    amount: float
+    annual_rate: float
+    days: float
+    simple: float
+    compound: float
+
+
+def early_payment_cost(fee: float, days_earlier: float) -> OfferCost:
+    """Fee as a fraction (0.03 for 3 %), days earlier than the standard payment date.
+
+    simple:   fee / (1 - fee) * 365 / days_earlier
+    compound: (1 / (1 - fee)) ** (365 / days_earlier) - 1
+    """
+    if not 0 < fee < 1:
+        raise ValueError("the fee must lie between 0 and 100 percent")
+    if days_earlier <= 0:
+        raise ValueError("the payment must come at least one day earlier")
+    simple = fee / (1 - fee) * 365 / days_earlier
+    compound = (1 / (1 - fee)) ** (365 / days_earlier) - 1
+    return OfferCost(fee, days_earlier, simple, compound)
+
+
+def parse_terms(text: str) -> tuple[float, int, int]:
+    """Read early-payment terms such as '2/10 net 30': fee fraction, discount days, net days."""
+    match = TERMS.match(text)
+    if not match:
+        raise ValueError(f"terms must look like '2/10 net 30', got {text!r}")
+    fee = float(match.group("fee")) / 100
+    discount, net = int(match.group("discount")), int(match.group("net"))
+    if net <= discount:
+        raise ValueError("the net days must be more than the discount days")
+    return fee, discount, net
+
+
+def terms_cost(text: str) -> OfferCost:
+    fee, discount, net = parse_terms(text)
+    return early_payment_cost(fee, net - discount)
+
+
+def cost_of_waiting(amount: float, annual_rate: float, days: float) -> WaitCost:
+    """simple: amount * rate * days / 365; compound: amount * ((1 + rate) ** (days / 365) - 1)."""
+    if amount < 0:
+        raise ValueError("the amount must not be negative")
+    if annual_rate < 0:
+        raise ValueError("the rate must not be negative")
+    if days < 0:
+        raise ValueError("the days must not be negative")
+    simple = amount * annual_rate * days / 365
+    compound = amount * ((1 + annual_rate) ** (days / 365) - 1)
+    return WaitCost(amount, annual_rate, days, simple, compound)
+
+
+def parse_percent(text: str) -> float:
+    """'3' or '3%' -> 0.03. Values are always percent."""
+    cleaned = text.strip().removesuffix("%").strip()
+    try:
+        value = float(cleaned)
+    except ValueError as error:
+        raise ValueError(f"not a percentage: {text!r}") from error
+    return value / 100
+
+
+@dataclass(frozen=True)
+class Offer:
+    offer_id: str
+    description: str
+    cost: OfferCost
+    standard_days: int
+    paid_after_days: int
+
+
+def read_offers(path: Path | str) -> list[Offer]:
+    """Read offers: offer_id, description, fee_percent, standard_days, paid_after_days."""
+    offers: list[Offer] = []
+    text = Path(path).read_text(encoding="utf-8-sig")
+    lines = [line for line in text.splitlines() if line.strip() and not line.startswith("#")]
+    for record in csv.DictReader(lines):
+        standard, after = int(record["standard_days"]), int(record["paid_after_days"])
+        cost = early_payment_cost(parse_percent(record["fee_percent"]), standard - after)
+        offers.append(Offer(record["offer_id"], record["description"], cost, standard, after))
+    return offers

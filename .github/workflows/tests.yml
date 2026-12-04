@@ -1,0 +1,64 @@
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    name: Python ${{ matrix.python }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install
+        run: python -m pip install -e ".[test]" ruff mypy
+      - name: Ruff
+        run: ruff check src tests scripts && ruff format --check src tests scripts
+      - name: mypy (strict)
+        run: mypy
+      - name: Test suite
+        run: pytest -q
+      - name: The model export fails the check with a report
+        run: |
+          if invoice-clock check examples/model-city-2024h1.csv --report check-report.md; then
+            echo "the model export should fail"; exit 1
+          fi
+          grep -q "FAIL" check-report.md
+      - name: The vendor view passes
+        run: invoice-clock check examples/vendor-view.csv
+
+  calculator:
+    name: Calculator
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Same reference values as the Python package
+        run: node --test tests/js/calc.test.cjs
+
+  claims:
+    name: Claims ledger
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: philipp-gandolfi/claims-ledger-check@v1.0.0
+        with:
+          ledger: case-studies/chicago-2026/claims-ledger.md
+          reports: "README.md case-studies/chicago-2026/README.md"

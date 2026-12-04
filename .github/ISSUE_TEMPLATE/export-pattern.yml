@@ -1,0 +1,25 @@
+name: Anonymized export pattern
+description: Show how your payment export is shaped, so the contract can read it.
+labels: [export]
+body:
+  - type: markdown
+    attributes:
+      value: "Replace every real value. Keep only the column names, the date formats and the kinds of gaps you see."
+  - type: textarea
+    id: header
+    attributes:
+      label: Column names and one or two invented rows
+      render: csv
+    validations:
+      required: true
+  - type: textarea
+    id: dates
+    attributes:
+      label: Which column holds which date of the invoice clock?
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: Data
+      options:
+        - label: The example contains no real names, amounts, account numbers or personal data.
+          required: true

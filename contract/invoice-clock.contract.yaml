@@ -1,0 +1,103 @@
+# invoice-clock data contract, version 0.1
+#
+# One row per invoice. Dates are ISO calendar dates (YYYY-MM-DD). The contract says which
+# dates a file must carry, which order they must keep, and what a check reports when they
+# do not. The code in src/invoice_clock/contract.py and src/invoice_clock/check.py follows
+# this file; tests/test_contract.py fails if the two drift apart.
+
+contract: invoice-clock
+version: "0.1"
+license: Apache-2.0
+
+file:
+  format: CSV, UTF-8, comma-separated, one header row, no line breaks inside cells
+  metadata: >-
+    Optional comment lines before the header, written "# key: value". Known keys are
+    profile, export_date and window (START..END). Any other comment line is kept as a note.
+
+fields:
+  record_id:
+    type: text
+    meaning: One invoice or payment. Unique within the file.
+  payer_unit:
+    type: text
+    meaning: The paying department or unit.
+  payee_id:
+    type: text
+    meaning: The vendor, as a pseudonymous ID. Shared files carry no real names.
+  payee_size:
+    type: text
+    values: [small, mwdbe, other]
+    meaning: Optional size class of the vendor; mwdbe stands for minority-, women- or disadvantaged-owned business.
+  amount:
+    type: decimal
+    meaning: Invoice amount, greater than zero, with a dot for decimals and no thousands separator.
+  currency:
+    type: text
+    pattern: "[A-Z]{3}"
+    meaning: ISO 4217 code such as USD.
+  service_date:
+    type: date
+    meaning: When the work was delivered or the goods arrived.
+  invoice_date:
+    type: date
+    meaning: The date on the vendor's invoice.
+  received_date:
+    type: date
+    meaning: When the paying unit confirmed the invoice complete and accurate.
+  approved_date:
+    type: date
+    meaning: When the paying unit approved the invoice for payment.
+  finance_received_date:
+    type: date
+    meaning: When the central finance office received the complete invoice.
+  due_date:
+    type: date
+    meaning: The payment date the contract terms allow. May lie in the future.
+  paid_date:
+    type: date
+    meaning: When the payment was made.
+
+# These dates never run backwards. A missing optional date is skipped.
+chain: [invoice_date, received_date, approved_date, finance_received_date, paid_date]
+
+profiles:
+  payer:
+    meaning: A payer's payment export, one row per paid invoice.
+    anchor: paid_date
+    required: [record_id, payer_unit, payee_id, amount, currency, invoice_date, received_date,
+               finance_received_date, paid_date]
+  vendor:
+    meaning: A vendor's own list of invoices, paid and open.
+    anchor: invoice_date
+    required: [record_id, payer_unit, payee_id, amount, currency, invoice_date]
+
+rules:
+  IC-001:
+    severity: error
+    rule: A required value is missing, or a value cannot be read (dates must be YYYY-MM-DD).
+  IC-002:
+    severity: error
+    rule: Dates run backwards along the chain, or due_date lies before invoice_date.
+  IC-003:
+    severity: error
+    rule: A date other than due_date lies after the export date.
+  IC-004:
+    severity: warning
+    rule: >-
+      The anchor date lies outside the reporting window, or any date lies more than 730 days
+      before the window starts.
+  IC-005:
+    severity: warning
+    rule: >-
+      In one unit, invoice_date equals received_date on more than half of at least 20 rows,
+      a sign that the receipt date is typed into the invoice date field.
+  IC-006:
+    severity: error
+    rule: The amount is missing, unreadable, zero or negative.
+  IC-007:
+    severity: error
+    rule: The record ID appears more than once.
+  IC-008:
+    severity: info
+    rule: The invoice was paid after its due date.

@@ -1,0 +1,73 @@
+{
+  "file": "vendor-view.csv",
+  "profile": "vendor",
+  "export_date": "2024-07-15",
+  "window": [
+    "2024-01-01",
+    "2024-06-30"
+  ],
+  "rows": 24,
+  "passed": true,
+  "counts": {
+    "error": 0,
+    "warning": 0,
+    "info": 6
+  },
+  "rows_with_errors": 0,
+  "findings": [
+    {
+      "rule": "IC-008",
+      "severity": "info",
+      "line": 7,
+      "record_id": "A-001",
+      "field": "paid_date",
+      "found": "4 days after due_date 2024-03-08",
+      "expected": "on or before due_date"
+    },
+    {
+      "rule": "IC-008",
+      "severity": "info",
+      "line": 9,
+      "record_id": "A-003",
+      "field": "paid_date",
+      "found": "13 days after due_date 2024-03-22",
+      "expected": "on or before due_date"
+    },
+    {
+      "rule": "IC-008",
+      "severity": "info",
+      "line": 12,
+      "record_id": "A-006",
+      "field": "paid_date",
+      "found": "1 days after due_date 2024-04-15",
+      "expected": "on or before due_date"
+    },
+    {
+      "rule": "IC-008",
+      "severity": "info",
+      "line": 15,
+      "record_id": "A-009",
+      "field": "paid_date",
+      "found": "34 days after due_date 2024-05-04",
+      "expected": "on or before due_date"
+    },
+    {
+      "rule": "IC-008",
+      "severity": "info",
+      "line": 16,
+      "record_id": "A-010",
+      "field": "paid_date",
+      "found": "35 days after due_date 2024-05-13",
+      "expected": "on or before due_date"
+    },
+    {
+      "rule": "IC-008",
+      "severity": "info",
+      "line": 19,
+      "record_id": "A-013",
+      "field": "paid_date",
+      "found": "3 days after due_date 2024-06-03",
+      "expected": "on or before due_date"
+    }
+  ]
+}
