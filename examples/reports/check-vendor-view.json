@@ -14,6 +14,7 @@
     "info": 6
   },
   "rows_with_errors": 0,
+  "not_applied": [],
   "findings": [
     {
       "rule": "IC-008",

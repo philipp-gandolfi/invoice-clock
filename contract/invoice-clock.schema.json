@@ -2,11 +2,12 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/philipp-gandolfi/invoice-clock/contract/invoice-clock.schema.json",
   "title": "invoice-clock record, contract version 0.1",
-  "description": "One CSV row read as an object of strings. The top level is the vendor profile; $defs/payerRecord adds the dates a payer's payment export must carry. Order along the date chain, the export date and the reporting window are checked by invoice-clock check, not by this schema.",
+  "description": "One CSV row read as an object of strings, with spaces around values removed. The top level is the vendor profile; $defs/payerRecord adds the dates a payer's payment export must carry. Dates must be real calendar dates (the pattern alone admits 2024-02-30). Order along the date chain, the export date and the reporting window are checked by invoice-clock check, not by this schema.",
   "$ref": "#/$defs/vendorRecord",
   "$defs": {
     "isoDate": {
       "type": "string",
+      "format": "date",
       "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
     },
     "optionalDate": {
@@ -23,7 +24,7 @@
         "payer_unit": {"type": "string", "minLength": 1},
         "payee_id": {"type": "string", "minLength": 1},
         "payee_size": {"type": "string", "enum": ["", "small", "mwdbe", "other"]},
-        "amount": {"type": "string", "pattern": "^[0-9]+(\\.[0-9]+)?$"},
+        "amount": {"type": "string", "pattern": "^(0*[1-9][0-9]*(\\.[0-9]+)?|0+\\.[0-9]*[1-9][0-9]*)$", "description": "Greater than zero, dot for decimals, no thousands separator."},
         "currency": {"type": "string", "pattern": "^[A-Z]{3}$"},
         "service_date": {"$ref": "#/$defs/optionalDate"},
         "invoice_date": {"$ref": "#/$defs/isoDate"},

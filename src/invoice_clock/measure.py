@@ -6,7 +6,7 @@ import math
 import statistics
 from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date
 
 from invoice_clock.check import CheckResult
 from invoice_clock.contract import Export, Row, parse_date
@@ -101,15 +101,14 @@ class SegmentStats:
 
 
 def business_days(start: date, end: date, holidays: frozenset[date] = frozenset()) -> int:
-    """Weekdays after start up to and including end, without holidays."""
+    """Weekdays after start up to and including end, without holidays. Constant time."""
     if end < start:
         return -business_days(end, start, holidays)
-    count = 0
-    day = start
-    while day < end:
-        day += timedelta(days=1)
-        if day.weekday() < 5 and day not in holidays:
-            count += 1
+    weeks, extra = divmod((end - start).days, 7)
+    count = weeks * 5
+    first = start.weekday()
+    count += sum(1 for step in range(1, extra + 1) if (first + step) % 7 < 5)
+    count -= sum(1 for day in holidays if start < day <= end and day.weekday() < 5)
     return count
 
 

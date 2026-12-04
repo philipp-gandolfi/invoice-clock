@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
 
@@ -21,12 +21,16 @@ from invoice_clock.contract import (
 #: Rule ID -> (severity, what it means). The order of severities is error, warning, info.
 RULES: dict[str, tuple[str, str]] = {
     "IC-001": ("error", "A required value is missing, or a value cannot be read"),
-    "IC-002": ("error", "Dates run backwards"),
-    "IC-003": ("error", "A date lies after the export date"),
-    "IC-004": ("warning", "A date lies outside the plausible range"),
-    "IC-005": ("warning", "A unit may be using a date field for something else"),
+    "IC-002": ("error", "Dates run backwards, or the due date lies before the invoice date"),
+    "IC-003": ("error", "A date other than the due date lies after the export date"),
+    "IC-004": (
+        "warning",
+        "The anchor date lies outside the reporting window, or a date lies more than 730 days "
+        "before it",
+    ),
+    "IC-005": ("warning", "One unit has the invoice date equal to the receipt date on most rows"),
     "IC-006": ("error", "The amount is missing, unreadable, zero or negative"),
-    "IC-007": ("error", "The record ID appears more than once"),
+    "IC-007": ("error", "A record ID appears more than once"),
     "IC-008": ("info", "Paid after the due date"),
 }
 SEVERITIES: tuple[str, ...] = ("error", "warning", "info")
@@ -60,10 +64,11 @@ class Finding:
 
 @dataclass
 class CheckResult:
-    """All findings for one export."""
+    """All findings for one export, and the rules that could not be applied."""
 
     export: Export
     findings: list[Finding]
+    skipped: list[str] = field(default_factory=list)
 
     def count(self, severity: str) -> int:
         return sum(1 for finding in self.findings if finding.severity == severity)
@@ -94,13 +99,22 @@ def check(
     lookback_days: int = 730,
 ) -> CheckResult:
     """Apply rules IC-001 to IC-008 to every row of the export."""
+    if not 0 < misuse_threshold < 1:
+        raise ValueError("the misuse threshold is a share between 0 and 1, such as 0.5")
+    if misuse_min_rows < 1:
+        raise ValueError("the misuse minimum must be at least one row")
     findings: list[Finding] = []
     first_seen: dict[str, int] = {}
     for row in export.rows:
         findings.extend(_check_row(export, row, first_seen, lookback_days))
     findings.extend(_check_misuse(export, misuse_threshold, misuse_min_rows))
     findings.sort(key=Finding.sort_key)
-    return CheckResult(export, findings)
+    skipped = []
+    if export.export_date is None:
+        skipped.append("IC-003 (the file has no export date)")
+    if export.window is None:
+        skipped.append("IC-004 (the file has no reporting window)")
+    return CheckResult(export, findings, skipped)
 
 
 def _check_row(

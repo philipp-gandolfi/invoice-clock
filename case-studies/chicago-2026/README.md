@@ -1,10 +1,10 @@
 # What waiting costs Chicago
 
-*A case study for invoice-clock, December 2026. Independent open-source project. Not affiliated with or endorsed by the City of Chicago, its Office of Inspector General, or Cook County. Every bracketed ID points to a row in the [claims ledger](claims-ledger.md), which a check on every push holds to its sources.*
+*A case study for invoice-clock, December 2026. Independent open-source project. Not affiliated with or endorsed by the City of Chicago, its Office of Inspector General, or Cook County. Every bracketed ID points to a row in the [claims ledger](claims-ledger.md) with its source. A check on every push confirms that each cited ID has a sourced row and that the citing paragraph avoids the wording the row prohibits; whether a source supports a claim stays a human judgment.*
 
-Chicago has promised its contractors payment within 30 days. In August 2026, the City's own watchdog set out to test that promise and found that the records cannot show whether it is kept [CHI-001].
+Chicago has set itself a goal: pay contractors within 30 days. In August 2026, the City's own watchdog set out to test that goal and found that the records cannot show whether it is met [CHI-001].
 
-The goal comes from a mayoral executive order of May 2023, while standard City contracts still allow 60 days [CHI-002]. To test it, the Office of Inspector General took about 82,000 payment rows from the first half of 2024. Roughly 400 had at least one date out of order, 35 a date outside the report period and 10 had missing dates [CHI-004]. The City's financial system takes blank, out-of-order and future dates without complaint, and some departments type the receipt date into the invoice date field [CHI-003]. Nothing follows an invoice all the way from receipt to payment; departments run their own invoicing systems [CHI-005].
+The goal comes from a mayoral executive order of May 2023, while standard City contracts still allow 60 days [CHI-002]. To test it, the Office of Inspector General took about 82,000 payment rows from the first half of 2024. Roughly 400 had at least one date out of order, 35 a date outside the report period and 10 had missing dates [CHI-004]. The City's financial system takes blank, out-of-order and future dates without complaint, and some departments type the receipt date into the invoice date field [CHI-003]. No single system follows an invoice from receipt to payment; departments run their own invoicing systems [CHI-005].
 
 ## Three numbers, three clocks
 
@@ -14,7 +14,7 @@ The figures need not contradict each other. They time different stretches of the
 
 ## Who waits
 
-The audit points to firms owned by minorities, women or disadvantaged owners, which tend to be smaller and to have less access to capital. For them a late check can mean a late loan installment or payroll, and a reason not to bid on City work again [CHI-009]. Illinois charges local governments interest on late bills, but Chicago exempted itself from that law in 1987 under its home-rule powers [CHI-008].
+The audit points to firms owned by minorities, women or disadvantaged owners, which tend to be smaller and to have less access to capital. For them a late check can mean a late loan installment or payroll, and a reason not to bid on City work again [CHI-009]. An Illinois law makes local governments pay interest on late bills, but Chicago exempted itself from it in 1987 under its home-rule powers [CHI-008].
 
 ## Not only City Hall
 
@@ -30,13 +30,13 @@ For the City's next financial system, the audit recommends a data dictionary and
 - `measure` reports each stretch of the clock on its own, with its label.
 - `price` turns waiting time and early-payment fees into yearly rates.
 
-The export in this repository is synthetic. In it, the finance step takes a median of 2 business days, while one vendor in ten waits 84 calendar days or more from the invoice date [CHI-016]. Both numbers hold for the same file because they time different stretches.
+The export in this repository is synthetic. In it, the finance step takes a median of 2 business days, while one invoice in ten waits 84 calendar days or more from its invoice date [CHI-016]. Both numbers hold for the same file because they time different stretches.
 
 ## Honest limits
 
 The City's public Payments dataset lists a voucher number, amount, check date, department, contract number and vendor name, but no invoice, receipt, approval or due date [CHI-015]. A citywide measurement therefore needs internal data.
 
-invoice-clock has run only on synthetic data and has not been tested against a City export. The interest figures are illustrations, not legal advice.
+invoice-clock has run only on synthetic data and has not been tested against a City export. The interest figures are illustrations, not legal or financial advice.
 
 ## An invitation
 

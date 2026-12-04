@@ -7,6 +7,7 @@ that this module and that file say the same thing.
 from __future__ import annotations
 
 import csv
+import io
 import re
 from dataclasses import dataclass, field
 from datetime import date
@@ -44,9 +45,9 @@ FIELDS: tuple[str, ...] = (
 PAYEE_SIZES: tuple[str, ...] = ("small", "mwdbe", "other")
 META_KEYS: tuple[str, ...] = ("profile", "export_date", "window")
 
-ISO_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+ISO_DATE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
 CURRENCY = re.compile(r"^[A-Z]{3}$")
-AMOUNT = re.compile(r"^-?\d+(\.\d+)?$")
+AMOUNT = re.compile(r"^-?[0-9]+(\.[0-9]+)?$")
 
 
 @dataclass(frozen=True)
@@ -143,12 +144,18 @@ def read_export(
     export_date: date | None = None,
     window: tuple[date, date] | None = None,
 ) -> Export:
-    """Read a CSV file against the contract."""
+    """Read a CSV file (UTF-8, comma-separated) against the contract."""
     path = Path(path)
     try:
-        text = path.read_text(encoding="utf-8-sig")
+        raw = path.read_bytes()
     except OSError as error:
         raise ContractError(f"{path}: {error.strerror or error}") from error
+    try:
+        text = raw.decode("utf-8-sig")
+    except UnicodeDecodeError as error:
+        raise ContractError(
+            f"{path.name}: the file is not UTF-8; save it as CSV UTF-8 and try again"
+        ) from error
     return parse_export(
         text, source=path.name, profile=profile, export_date=export_date, window=window
     )
@@ -162,23 +169,40 @@ def parse_export(
     export_date: date | None = None,
     window: tuple[date, date] | None = None,
 ) -> Export:
-    """Parse CSV text: leading '# key: value' lines, one header row, data rows."""
-    lines = text.splitlines()
+    """Parse CSV text: leading '# key: value' lines, one header row, data rows.
+
+    Only line feeds and carriage returns end a line, as in CSV; quoted cells may span lines.
+    Every row keeps the number of the file line it starts on.
+    """
+    stream = io.StringIO(text.removeprefix("\ufeff"), newline="")
     meta: dict[str, str] = {}
     notes: list[str] = []
-    index = 0
-    while index < len(lines) and (lines[index].startswith("#") or not lines[index].strip()):
-        body = lines[index].lstrip("#").strip()
-        match = re.match(r"^([a-z_]+)\s*:\s*(.+)$", body)
-        if match and match.group(1) in META_KEYS:
-            meta[match.group(1)] = match.group(2).strip()
-        elif body:
-            notes.append(body)
-        index += 1
-    if index >= len(lines):
-        raise ContractError(f"{source}: no header row")
+    consumed = 0
+    while True:
+        position = stream.tell()
+        line = stream.readline()
+        if not line:
+            raise ContractError(f"{source}: no header row")
+        body = line.rstrip("\r\n")
+        if body.startswith("#") or not body.strip():
+            consumed += 1
+            content = body.lstrip("#").strip()
+            match = re.match(r"^([a-z_]+)\s*:\s*(.+)$", content)
+            if match and match.group(1) in META_KEYS:
+                meta[match.group(1)] = match.group(2).strip()
+            elif content:
+                notes.append(content)
+            continue
+        stream.seek(position)
+        break
 
-    header = tuple(cell.strip() for cell in next(csv.reader([lines[index]])))
+    reader = csv.reader(stream)
+    header = tuple(cell.strip() for cell in next(reader))
+    if len(header) == 1 and ";" in header[0]:
+        raise ContractError(f"{source}: the header uses semicolons; the contract expects commas")
+    duplicates = sorted({column for column in header if header.count(column) > 1})
+    if duplicates:
+        raise ContractError(f"{source}: duplicate column(s) {', '.join(duplicates)}")
     name = profile or meta.get("profile", "payer")
     if name not in PROFILES:
         raise ContractError(f"{source}: unknown profile {name!r}; use one of {', '.join(PROFILES)}")
@@ -195,14 +219,20 @@ def parse_export(
             raise ContractError(f"{source}: export_date must be an ISO date")
     if window is None and "window" in meta:
         window = parse_window(meta["window"])
+    if window is not None and window[1] < window[0]:
+        raise ContractError(f"{source}: the window ends before it starts")
 
     rows: list[Row] = []
-    for number, line in enumerate(lines[index + 1 :], start=index + 2):
-        if not line.strip():
+    while True:
+        first_line = consumed + reader.line_num + 1
+        try:
+            cells = next(reader)
+        except StopIteration:
+            break
+        if not any(cell.strip() for cell in cells):
             continue
-        cells = next(csv.reader([line]))
         padded = cells + [""] * (len(header) - len(cells))
-        rows.append(Row(number, dict(zip(header, padded, strict=False)), len(cells)))
+        rows.append(Row(first_line, dict(zip(header, padded, strict=False)), len(cells)))
 
     unknown = [column for column in header if column not in FIELDS]
     if unknown:

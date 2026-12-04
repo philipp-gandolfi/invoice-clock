@@ -12,7 +12,7 @@ Thank you for helping. A few rules keep the work reviewable.
 
 ```sh
 python3 -m venv .venv && . .venv/bin/activate
-pip install -e ".[test]" ruff mypy
+pip install -e ".[test]" ruff==0.16.9 mypy==2.4.1
 ruff check src tests scripts && ruff format --check src tests scripts
 mypy
 pytest -q

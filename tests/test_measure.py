@@ -1,4 +1,5 @@
 import random
+import time
 from datetime import date, timedelta
 
 import pytest
@@ -146,3 +147,30 @@ def test_row_order_does_not_change_any_number(chains: list[list[date]], rng: ran
     assert {key: (s.n, s.median, s.p90, s.within_30) for key, s in first.items()} == {
         key: (s.n, s.median, s.p90, s.within_30) for key, s in second.items()
     }
+
+
+def naive_business_days(start: date, end: date, holidays: frozenset[date]) -> int:
+    sign, (low, high) = (1, (start, end)) if start <= end else (-1, (end, start))
+    count, day = 0, low
+    while day < high:
+        day += timedelta(days=1)
+        if day.weekday() < 5 and day not in holidays:
+            count += 1
+    return sign * count
+
+
+@given(
+    st.dates(min_value=date(2020, 1, 1), max_value=date(2028, 12, 31)),
+    st.integers(-400, 400),
+    st.frozensets(st.dates(min_value=date(2019, 1, 1), max_value=date(2030, 1, 1)), max_size=6),
+)
+def test_business_days_match_a_day_by_day_count(start: date, offset: int, holidays) -> None:
+    end = start + timedelta(days=offset)
+    assert business_days(start, end, holidays) == naive_business_days(start, end, holidays)
+
+
+def test_business_days_are_fast_over_long_spans() -> None:
+    started = time.perf_counter()
+    # 3,652,058 days: 521,722 full weeks of five weekdays, then Tuesday to Friday.
+    assert business_days(date(1, 1, 1), date(9999, 12, 31)) == 521_722 * 5 + 4
+    assert time.perf_counter() - started < 0.05

@@ -6,7 +6,7 @@ The contract names one date for each step an invoice takes. This page shows how 
 |---|---|---|---|
 | `service_date` | not recorded as such | earned | The work was delivered or the goods arrived. |
 | `invoice_date` | Invoice Date | reported | The date on the vendor's invoice. |
-| `received_date` | Invoice Received Date | | The paying unit confirmed the invoice complete and accurate. Chicago's 30-day goal starts here. |
+| `received_date` | Invoice Received Date | | The paying unit confirmed the invoice complete and accurate. |
 | `approved_date` | not listed among the four dates | | The paying unit approved the invoice for payment. Optional in the contract. |
 | `finance_received_date` | Comptroller Received Date | | The central finance office received the complete invoice. |
 | `due_date` | not listed among the four dates | due | The payment date the contract terms allow. |

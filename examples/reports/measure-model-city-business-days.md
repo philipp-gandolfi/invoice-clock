@@ -6,12 +6,12 @@ File: `model-city-2024h1.csv` · Profile: payer · Export date: 2024-07-15 · Wi
 
 Unit: business days. Rows with an error in `check` are left out; each line says how many.
 
-| Stretch | Measures | From → to | n | Left out | Median | 90th percentile | Within 30 days |
+| Stretch | Measures | From → to | n | Left out | Median | 90th percentile | Within 30 business days |
 |---|---|---|---:|---:|---:|---:|---:|
-| intake | invoice date to complete invoice received | invoice_date → received_date | 1,959 | 41 | 5 | 14 | 99% |
+| intake | invoice date to complete invoice received | invoice_date → received_date | 1,959 | 41 | 5 | 14 | >99% |
 | review | received to approved, where approved_date exists | received_date → approved_date | 1,959 | 41 | 12 | 44 | 83% |
 | handoff | approved to receipt in finance, where approved_date exists | approved_date → finance_received_date | 1,959 | 41 | 3 | 6 | 100% |
-| finance | receipt in finance to payment | finance_received_date → paid_date | 1,959 | 41 | 2 | 5 | 100% |
+| finance | receipt in finance to payment | finance_received_date → paid_date | 1,959 | 41 | 2 | 5 | >99% |
 | department | complete invoice received to receipt in finance | received_date → finance_received_date | 1,959 | 41 | 15 | 47 | 80% |
 | total | complete invoice received to payment | received_date → paid_date | 1,959 | 41 | 18 | 52 | 76% |
 | vendor_wait | the vendor's wait: invoice date to payment | invoice_date → paid_date | 1,959 | 41 | 26 | 60 | 62% |

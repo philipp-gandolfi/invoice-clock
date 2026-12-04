@@ -11,12 +11,12 @@ File: `model-city-2024h1.csv` · Profile: payer · Export date: 2024-07-15 · Wi
 | Rule | Severity | Meaning | Findings |
 |---|---|---|---:|
 | IC-001 | error | A required value is missing, or a value cannot be read | 13 |
-| IC-002 | error | Dates run backwards | 20 |
-| IC-003 | error | A date lies after the export date | 4 |
-| IC-004 | warning | A date lies outside the plausible range | 14 |
-| IC-005 | warning | A unit may be using a date field for something else | 1 |
+| IC-002 | error | Dates run backwards, or the due date lies before the invoice date | 20 |
+| IC-003 | error | A date other than the due date lies after the export date | 4 |
+| IC-004 | warning | The anchor date lies outside the reporting window, or a date lies more than 730 days before it | 14 |
+| IC-005 | warning | One unit has the invoice date equal to the receipt date on most rows | 1 |
 | IC-006 | error | The amount is missing, unreadable, zero or negative | 2 |
-| IC-007 | error | The record ID appears more than once | 2 |
+| IC-007 | error | A record ID appears more than once | 2 |
 | IC-008 | info | Paid after the due date | 392 |
 
 ## Errors and warnings

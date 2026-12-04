@@ -11,7 +11,7 @@ Unit: calendar days. Rows with an error in `check` are left out; each line says 
 | intake | invoice date to complete invoice received | invoice_date → received_date | 1,959 | 41 | 7 | 19 | 97% |
 | review | received to approved, where approved_date exists | received_date → approved_date | 1,959 | 41 | 16 | 61 | 74% |
 | handoff | approved to receipt in finance, where approved_date exists | approved_date → finance_received_date | 1,959 | 41 | 4 | 8 | 100% |
-| finance | receipt in finance to payment | finance_received_date → paid_date | 1,959 | 41 | 4 | 7 | 99% |
+| finance | receipt in finance to payment | finance_received_date → paid_date | 1,959 | 41 | 4 | 7 | >99% |
 | department | complete invoice received to receipt in finance | received_date → finance_received_date | 1,959 | 41 | 21 | 66 | 67% |
 | total | complete invoice received to payment | received_date → paid_date | 1,959 | 41 | 25 | 72 | 60% |
 | vendor_wait | the vendor's wait: invoice date to payment | invoice_date → paid_date | 1,959 | 41 | 36 | 84 | 39% |

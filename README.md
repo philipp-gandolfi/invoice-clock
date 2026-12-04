@@ -45,14 +45,15 @@ FAIL: 41 errors on 41 rows, 15 warnings, 392 notices. 1,959 rows have no error a
 $ invoice-clock measure examples/model-city-2024h1.csv
 invoice-clock measure: model-city-2024h1.csv (payer profile, calendar days)
 check: 41 errors on 41 rows; those rows are left out
-stretch      from -> to                                        n  left out  median   p90  within 30 days
-intake       invoice_date -> received_date                 1,959        41       7    19             97%
-review       received_date -> approved_date                1,959        41      16    61             74%
-handoff      approved_date -> finance_received_date        1,959        41       4     8            100%
-finance      finance_received_date -> paid_date            1,959        41       4     7             99%
-department   received_date -> finance_received_date        1,959        41      21    66             67%
-total        received_date -> paid_date                    1,959        41      25    72             60%
-vendor_wait  invoice_date -> paid_date                     1,959        41      36    84             39%
+stretch      from -> to                                        n  left out  median   p90 within 30 days
+intake       invoice_date -> received_date                 1,959        41       7    19            97%
+review       received_date -> approved_date                1,959        41      16    61            74%
+handoff      approved_date -> finance_received_date        1,959        41       4     8           100%
+finance      finance_received_date -> paid_date            1,959        41       4     7           >99%
+department   received_date -> finance_received_date        1,959        41      21    66            67%
+total        received_date -> paid_date                    1,959        41      25    72            60%
+vendor_wait  invoice_date -> paid_date                     1,959        41      36    84            39%
+Each number measures one stretch of the clock. A short stretch in finance and a long wait for the vendor can both be true in the same export, so read every number with its stretch.
 
 $ invoice-clock price --fee 3 --days-earlier 33 --rate 4.05
 Early payment: 3% fee for being paid 33 days earlier
@@ -60,13 +61,13 @@ Effective yearly cost: 34.2% simple, 40.1% compounded
 Reference rate 4.05% a year: the simple cost is 8.4 times as high
 ```
 
-In this synthetic export, the finance step takes a median of 2 business days (`--days business`), while one vendor in ten waits 84 calendar days or more from the invoice date [CHI-016]. Both numbers are true. They time different stretches, and invoice-clock never prints one without saying which.
+In this synthetic export, the finance step takes a median of 2 business days (`--days business`), while one invoice in ten waits 84 calendar days or more from its invoice date [CHI-016]. Both numbers are true. They time different stretches, and invoice-clock never prints one without saying which.
 
 ## Why this exists
 
-In August 2026, Chicago's Inspector General tried to test the City's promise to pay contractors within 30 days and found that the payment records cannot show whether it is kept [CHI-001]. The financial system takes blank, reversed and future dates, and some departments type the receipt date into the invoice date field [CHI-003]. Nothing follows an invoice all the way from receipt to payment [CHI-005]. Budget hearings heard 120 days, seven business days and two days, and only the first figure likely counted the time in other departments [CHI-006]. The audit recommends a data dictionary and date controls for the City's next system [CHI-007].
+In August 2026, Chicago's Inspector General tried to test the City's goal of paying contractors within 30 days and found that the payment records cannot show whether it is met [CHI-001]. The financial system takes blank, reversed and future dates, and some departments type the receipt date into the invoice date field [CHI-003]. No single system follows an invoice from receipt to payment [CHI-005]. Budget hearings heard 120 days, seven business days and two days, and only the first figure likely counted the time in other departments [CHI-006]. The audit recommends a data dictionary and date controls for the City's next system [CHI-007].
 
-invoice-clock is one open way to write such a dictionary down and test it. It is not limited to Chicago: any payer, vendor or carrier with dates in a spreadsheet can use it. The [case study](case-studies/chicago-2026/) tells the whole story, with every fact held to its source by the [claims ledger](case-studies/chicago-2026/claims-ledger.md).
+invoice-clock is one open way to write such a dictionary down and test it. It is not limited to Chicago: any payer, vendor or carrier with dates in a spreadsheet can use it. The [case study](case-studies/chicago-2026/) tells the whole story, with every cited fact traced to a source in the [claims ledger](case-studies/chicago-2026/claims-ledger.md).
 
 ## The data contract
 
@@ -95,10 +96,12 @@ Optional comment lines before the header carry the file's metadata: `# profile: 
 | `IC-002` | error | Dates run backwards, or the due date lies before the invoice date |
 | `IC-003` | error | A date other than the due date lies after the export date |
 | `IC-004` | warning | The anchor date lies outside the reporting window, or a date lies more than 730 days before it |
-| `IC-005` | warning | One unit has the invoice date equal to the receipt date on most of its rows |
+| `IC-005` | warning | One unit has the invoice date equal to the receipt date on most rows |
 | `IC-006` | error | The amount is missing, unreadable, zero or negative |
 | `IC-007` | error | A record ID appears more than once |
 | `IC-008` | info | Paid after the due date |
+
+Without an export date or a reporting window in the file, `IC-003` or `IC-004` cannot run, and `check` says so.
 
 ## Commands
 
@@ -121,7 +124,7 @@ The [calculator](https://philipp-gandolfi.github.io/invoice-clock/) runs the `pr
 
 ## How it was built
 
-Philipp Gandolfi specified the contract, the rules and the acceptance tests from his work in freight forwarding, where a shipment moves only when its documents are complete and in order. The code was implemented with AI coding assistants, and acceptance is defined by the tests: pytest and Hypothesis for the Python package, Node's test runner for the calculator, and [claims-ledger-check](https://github.com/philipp-gandolfi/claims-ledger-check) for every cited fact. All of them run on every push.
+Philipp Gandolfi specified the contract, the rules and the acceptance tests from his work in freight forwarding, where a shipment moves only when its documents are complete and in order. The code was implemented with AI coding assistants, and acceptance is defined by the tests: pytest and Hypothesis for the Python package, Node's test runner for the calculator, and [claims-ledger-check](https://github.com/philipp-gandolfi/claims-ledger-check), which confirms that every cited claim has a sourced row in the ledger and avoids the wording that row prohibits. All of them run on every push; whether a source supports a claim stays a human judgment.
 
 invoice-clock belongs with [Control Before Scale](https://github.com/philipp-gandolfi/control-before-scale), where every business object gets a home, and with [cw1kit](https://github.com/philipp-gandolfi/cw1kit), which checks a freight system's export against an open contract the same way.
 

@@ -47,6 +47,7 @@
   <p>A fee for faster payment looks small until you turn it into a yearly rate. Enter an offer or a waiting time below. Everything is calculated in your browser.</p>
 </header>
 <main>
+  <noscript><p><strong>This calculator needs JavaScript.</strong> The same formulas are written out at the bottom of the page and run in the invoice-clock command line.</p></noscript>
   <section aria-labelledby="early-title">
     <h2 id="early-title">What does early payment really cost?</h2>
     <p>Quick pay, factoring or an early-payment discount: you give up a fee to be paid sooner.</p>
@@ -91,9 +92,16 @@
     var plain = function (value) { return (value * 100).toFixed(2).replace(/\.?0+$/, "") + "%"; };
     var money = function (value) { return value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
 
+    function filled(ids) {
+      return ids.every(function (id) { return byId(id).value.trim() !== ""; });
+    }
+
     function early() {
       var out = byId("early-result");
       try {
+        if (!filled(["fee", "normal", "paid"])) {
+          throw new RangeError("Fill in the fee and both payment days.");
+        }
         var fee = Number(byId("fee").value) / 100;
         var earlier = Number(byId("normal").value) - Number(byId("paid").value);
         var cost = calc.earlyPaymentCost(fee, earlier);
@@ -114,6 +122,9 @@
     function wait() {
       var out = byId("wait-result");
       try {
+        if (!filled(["amount", "days", "rate"])) {
+          throw new RangeError("Fill in the amount, the days and the rate.");
+        }
         var cost = calc.costOfWaiting(Number(byId("amount").value), Number(byId("rate").value) / 100, Number(byId("days").value));
         out.className = "";
         out.innerHTML = "Waiting " + cost.days + " days on " + money(cost.amount) + " costs about <strong>" + money(cost.compound) +

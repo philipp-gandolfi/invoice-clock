@@ -10,7 +10,7 @@ version: "0.1"
 license: Apache-2.0
 
 file:
-  format: CSV, UTF-8, comma-separated, one header row, no line breaks inside cells
+  format: CSV, UTF-8, comma-separated, one header row. Spaces around a value are ignored.
   metadata: >-
     Optional comment lines before the header, written "# key: value". Known keys are
     profile, export_date and window (START..END). Any other comment line is kept as a note.
@@ -74,30 +74,38 @@ profiles:
 
 rules:
   IC-001:
+    title: A required value is missing, or a value cannot be read
     severity: error
     rule: A required value is missing, or a value cannot be read (dates must be YYYY-MM-DD).
   IC-002:
+    title: Dates run backwards, or the due date lies before the invoice date
     severity: error
     rule: Dates run backwards along the chain, or due_date lies before invoice_date.
   IC-003:
+    title: A date other than the due date lies after the export date
     severity: error
     rule: A date other than due_date lies after the export date.
   IC-004:
+    title: The anchor date lies outside the reporting window, or a date lies more than 730 days before it
     severity: warning
     rule: >-
       The anchor date lies outside the reporting window, or any date lies more than 730 days
       before the window starts.
   IC-005:
+    title: One unit has the invoice date equal to the receipt date on most rows
     severity: warning
     rule: >-
       In one unit, invoice_date equals received_date on more than half of at least 20 rows,
       a sign that the receipt date is typed into the invoice date field.
   IC-006:
+    title: The amount is missing, unreadable, zero or negative
     severity: error
     rule: The amount is missing, unreadable, zero or negative.
   IC-007:
+    title: A record ID appears more than once
     severity: error
     rule: The record ID appears more than once.
   IC-008:
+    title: Paid after the due date
     severity: info
     rule: The invoice was paid after its due date.

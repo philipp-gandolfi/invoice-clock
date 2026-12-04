@@ -211,3 +211,24 @@ def test_rows_that_keep_the_contract_raise_no_error_and_no_warning(line: str) ->
     result = run(line)
     assert result.passed
     assert result.count("warning") == 0
+
+
+def test_rules_that_need_metadata_say_they_were_not_applied() -> None:
+    result = run(row(paid_date="2042-01-24", due_date="2042-12-31"), meta="")
+    assert result.passed
+    assert result.skipped == [
+        "IC-003 (the file has no export date)",
+        "IC-004 (the file has no reporting window)",
+    ]
+    assert run(GOOD).skipped == []
+
+
+@pytest.mark.parametrize("threshold", [0, 1, 50, -0.1])
+def test_a_misuse_threshold_outside_zero_and_one_is_refused(threshold: float) -> None:
+    with pytest.raises(ValueError):
+        run(GOOD, misuse_threshold=threshold)
+
+
+def test_a_reversed_window_is_refused() -> None:
+    with pytest.raises(ContractError):
+        run(GOOD, meta="# window: 2024-06-30..2024-01-01\n")

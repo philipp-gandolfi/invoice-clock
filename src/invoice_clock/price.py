@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import csv
+import math
 import re
 from dataclasses import dataclass
 from pathlib import Path
+
+OFFER_COLUMNS = ("offer_id", "description", "fee_percent", "standard_days", "paid_after_days")
 
 TERMS = re.compile(
     r"^\s*(?P<fee>\d+(?:\.\d+)?)\s*/\s*(?P<discount>\d+)\s*,?\s*(?:net|n)\s*/?\s*(?P<net>\d+)\s*$",
@@ -40,10 +43,10 @@ def early_payment_cost(fee: float, days_earlier: float) -> OfferCost:
     simple:   fee / (1 - fee) * 365 / days_earlier
     compound: (1 / (1 - fee)) ** (365 / days_earlier) - 1
     """
-    if not 0 < fee < 1:
+    if not (math.isfinite(fee) and 0 < fee < 1):
         raise ValueError("the fee must lie between 0 and 100 percent")
-    if days_earlier <= 0:
-        raise ValueError("the payment must come at least one day earlier")
+    if not (math.isfinite(days_earlier) and days_earlier > 0):
+        raise ValueError("the payment must come a finite number of days earlier, more than zero")
     simple = fee / (1 - fee) * 365 / days_earlier
     compound = (1 / (1 - fee)) ** (365 / days_earlier) - 1
     return OfferCost(fee, days_earlier, simple, compound)
@@ -68,12 +71,9 @@ def terms_cost(text: str) -> OfferCost:
 
 def cost_of_waiting(amount: float, annual_rate: float, days: float) -> WaitCost:
     """simple: amount * rate * days / 365; compound: amount * ((1 + rate) ** (days / 365) - 1)."""
-    if amount < 0:
-        raise ValueError("the amount must not be negative")
-    if annual_rate < 0:
-        raise ValueError("the rate must not be negative")
-    if days < 0:
-        raise ValueError("the days must not be negative")
+    for name, value in (("amount", amount), ("rate", annual_rate), ("days", days)):
+        if not math.isfinite(value) or value < 0:
+            raise ValueError(f"the {name} must be a finite number, not negative")
     simple = amount * annual_rate * days / 365
     compound = amount * ((1 + annual_rate) ** (days / 365) - 1)
     return WaitCost(amount, annual_rate, days, simple, compound)
@@ -86,6 +86,8 @@ def parse_percent(text: str) -> float:
         value = float(cleaned)
     except ValueError as error:
         raise ValueError(f"not a percentage: {text!r}") from error
+    if not math.isfinite(value):
+        raise ValueError(f"not a finite percentage: {text!r}")
     return value / 100
 
 
@@ -100,11 +102,19 @@ class Offer:
 
 def read_offers(path: Path | str) -> list[Offer]:
     """Read offers: offer_id, description, fee_percent, standard_days, paid_after_days."""
-    offers: list[Offer] = []
-    text = Path(path).read_text(encoding="utf-8-sig")
+    path = Path(path)
+    text = path.read_text(encoding="utf-8-sig")
     lines = [line for line in text.splitlines() if line.strip() and not line.startswith("#")]
-    for record in csv.DictReader(lines):
-        standard, after = int(record["standard_days"]), int(record["paid_after_days"])
-        cost = early_payment_cost(parse_percent(record["fee_percent"]), standard - after)
+    reader = csv.DictReader(lines)
+    missing = [column for column in OFFER_COLUMNS if column not in (reader.fieldnames or [])]
+    if missing:
+        raise ValueError(f"{path.name}: the offers file needs the column(s) {', '.join(missing)}")
+    offers: list[Offer] = []
+    for number, record in enumerate(reader, start=2):
+        try:
+            standard, after = int(record["standard_days"]), int(record["paid_after_days"])
+            cost = early_payment_cost(parse_percent(record["fee_percent"]), standard - after)
+        except (TypeError, ValueError) as error:
+            raise ValueError(f"{path.name}, offer {number - 1}: {error}") from error
         offers.append(Offer(record["offer_id"], record["description"], cost, standard, after))
     return offers

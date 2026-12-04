@@ -15,7 +15,9 @@ from invoice_clock.price import (
 )
 
 ROOT = Path(__file__).resolve().parent.parent
-REFERENCE = json.loads((ROOT / "tests" / "fixtures" / "price_reference.json").read_text())
+REFERENCE = json.loads(
+    (ROOT / "tests" / "fixtures" / "price_reference.json").read_text(encoding="utf-8")
+)
 RATE = REFERENCE["rate_tolerance"]
 MONEY = REFERENCE["money_tolerance"]
 
@@ -128,3 +130,31 @@ def test_the_example_offers_are_priced() -> None:
     assert offers["Q1"].cost.days_earlier == 33
     assert abs(offers["Q1"].cost.simple - 0.342) < RATE
     assert abs(offers["T1"].cost.compound - 0.446) < RATE
+
+
+@pytest.mark.parametrize("text", ["nan", "inf", "-inf"])
+def test_percentages_that_are_not_finite_are_refused(text: str) -> None:
+    with pytest.raises(ValueError):
+        parse_percent(text)
+
+
+def test_an_offer_paid_after_infinitely_many_days_is_refused() -> None:
+    with pytest.raises(ValueError):
+        early_payment_cost(0.03, float("inf"))
+
+
+def test_an_offers_file_without_a_column_names_the_column(tmp_path: Path) -> None:
+    path = tmp_path / "offers.csv"
+    path.write_text("offer_id,description,fee_percent\nQ1,Quick pay,3\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="standard_days, paid_after_days"):
+        read_offers(path)
+
+
+def test_an_offer_with_a_broken_number_names_the_offer(tmp_path: Path) -> None:
+    path = tmp_path / "offers.csv"
+    path.write_text(
+        "offer_id,description,fee_percent,standard_days,paid_after_days\nQ1,Quick pay,3,35,soon\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="offer 1"):
+        read_offers(path)

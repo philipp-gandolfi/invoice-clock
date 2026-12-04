@@ -146,7 +146,7 @@ def _measure(args: argparse.Namespace) -> int:
     holidays: frozenset[date] = frozenset()
     if args.holidays:
         found = []
-        for line in args.holidays.read_text(encoding="utf-8").splitlines():
+        for line in args.holidays.read_text(encoding="utf-8-sig").splitlines():
             line = line.strip()
             if line and not line.startswith("#"):
                 parsed = parse_date(line)
@@ -167,6 +167,8 @@ def _measure(args: argparse.Namespace) -> int:
 
 
 def _price(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
+    if args.rate is not None and args.rate < 0:
+        parser.error("--rate must not be negative")
     if args.fee is not None:
         if args.days_earlier is None:
             parser.error("--fee needs --days-earlier")

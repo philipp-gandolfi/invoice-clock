@@ -22,7 +22,18 @@ def days(value: float | None) -> str:
 
 
 def share(value: float | None) -> str:
-    return "–" if value is None else f"{value:.0%}"
+    """A share as a whole percent; never rounds a gap away (99.6% shows as >99%)."""
+    if value is None:
+        return "–"
+    if 0.99 < value < 1:
+        return ">99%"
+    if 0 < value < 0.01:
+        return "<1%"
+    return f"{value:.0%}"
+
+
+def within_heading(basis: str) -> str:
+    return "within 30 days" if basis == "calendar" else "within 30 business days"
 
 
 def percent(value: float, digits: int = 1) -> str:
@@ -60,11 +71,17 @@ def verdict(result: CheckResult) -> str:
 
 def excluded_line(result: CheckResult) -> str:
     if result.passed:
-        return "check: no errors; every row counts"
+        return "check: no errors; every row with the dates a stretch needs counts"
     return (
         f"check: {number(result.count('error'))} errors on "
         f"{number(len(result.lines_with_errors()))} rows; those rows are left out"
     )
+
+
+def skipped_line(result: CheckResult) -> str | None:
+    if not result.skipped:
+        return None
+    return "Not applied: " + "; ".join(result.skipped) + "."
 
 
 def check_text(result: CheckResult, limit: int = 15) -> str:
@@ -74,6 +91,8 @@ def check_text(result: CheckResult, limit: int = 15) -> str:
         f"{number(len(export.rows))} rows)",
         verdict(result),
     ]
+    if skipped_line(result):
+        lines.append(str(skipped_line(result)))
     shown = [finding for finding in result.findings if finding.severity != "info"]
     for finding in shown[:limit]:
         where = f"line {finding.line}" if finding.line is not None else "file"
@@ -91,7 +110,10 @@ def check_text(result: CheckResult, limit: int = 15) -> str:
 def check_markdown(result: CheckResult) -> str:
     lines = ["# invoice-clock check", ""]
     lines += _header(result)
-    lines += ["", f"**{verdict(result)}**", "", "## Rules", ""]
+    lines += ["", f"**{verdict(result)}**", ""]
+    if skipped_line(result):
+        lines += [str(skipped_line(result)), ""]
+    lines += ["## Rules", ""]
     lines += ["| Rule | Severity | Meaning | Findings |", "|---|---|---|---:|"]
     for rule, count in result.by_rule().items():
         severity, meaning = RULES[rule]
@@ -137,6 +159,7 @@ def check_json(result: CheckResult) -> dict[str, Any]:
         "passed": result.passed,
         "counts": {severity: result.count(severity) for severity in SEVERITIES},
         "rows_with_errors": len(result.lines_with_errors()),
+        "not_applied": result.skipped,
         "findings": [
             {
                 "rule": finding.rule,
@@ -158,22 +181,39 @@ MEASURE_NOTE = (
 )
 
 
+def _open_note(result: CheckResult) -> str | None:
+    export = result.export
+    if export.profile.name == "vendor" and export.export_date is None:
+        return "open_age: the file has no export date, so open invoices are not aged."
+    return None
+
+
 def measure_text(stats: list[SegmentStats], result: CheckResult, basis: str) -> str:
     export = result.export
     lines = [
         f"invoice-clock measure: {export.source} ({export.profile.name} profile, {basis} days)",
         excluded_line(result),
-        f"{'stretch':<12} {'from -> to':<44} {'n':>6} {'left out':>9} {'median':>7} {'p90':>5} "
-        f"{'within 30 days':>15}",
     ]
-    for item in stats:
-        if item.group is not None:
-            continue
-        span = f"{item.segment.start} -> {item.segment.end}"
+    groups = sorted({item.group for item in stats if item.group is not None})
+    width = len(within_heading(basis))
+    for group in [None, *groups]:
+        if group is not None:
+            lines += ["", f"{group}:"]
         lines.append(
-            f"{item.segment.name:<12} {span:<44} {number(item.n):>6} {number(item.excluded):>9} "
-            f"{days(item.median):>7} {days(item.p90):>5} {share(item.within_30):>15}"
+            f"{'stretch':<12} {'from -> to':<44} {'n':>6} {'left out':>9} {'median':>7} "
+            f"{'p90':>5} {within_heading(basis):>{width}}"
         )
+        for item in stats:
+            if item.group != group:
+                continue
+            span = f"{item.segment.start} -> {item.segment.end}"
+            lines.append(
+                f"{item.segment.name:<12} {span:<44} {number(item.n):>6} "
+                f"{number(item.excluded):>9} {days(item.median):>7} {days(item.p90):>5} "
+                f"{share(item.within_30):>{width}}"
+            )
+    if _open_note(result):
+        lines.append(str(_open_note(result)))
     lines.append(MEASURE_NOTE)
     return "\n".join(lines)
 
@@ -192,7 +232,7 @@ def measure_markdown(stats: list[SegmentStats], result: CheckResult, basis: str)
             lines += ["", f"## {group}", ""]
         lines += [
             "| Stretch | Measures | From → to | n | Left out | Median | 90th percentile | "
-            "Within 30 days |",
+            f"{within_heading(basis).capitalize()} |",
             "|---|---|---|---:|---:|---:|---:|---:|",
         ]
         for item in stats:
@@ -203,6 +243,8 @@ def measure_markdown(stats: list[SegmentStats], result: CheckResult, basis: str)
                 f"{item.segment.end} | {number(item.n)} | {number(item.excluded)} | "
                 f"{days(item.median)} | {days(item.p90)} | {share(item.within_30)} |"
             )
+    if _open_note(result):
+        lines += ["", str(_open_note(result))]
     lines += ["", MEASURE_NOTE]
     return "\n".join(lines) + "\n"
 
@@ -222,7 +264,8 @@ def measure_json(stats: list[SegmentStats], result: CheckResult) -> dict[str, An
                 "left_out": item.excluded,
                 "median": item.median,
                 "p90": item.p90,
-                "within_30_days": item.within_30,
+                "within_30": item.within_30,
+                "within_30_counts": f"{item.basis} days",
                 "label": item.label,
             }
             for item in stats

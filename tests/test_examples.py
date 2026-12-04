@@ -23,13 +23,13 @@ REPORTS = load("build_reports").render_all()
 
 @pytest.mark.parametrize("name", sorted(MODEL))
 def test_model_files_are_reproducible(name: str) -> None:
-    assert (ROOT / "examples" / name).read_text() == MODEL[name], (
+    assert (ROOT / "examples" / name).read_text(encoding="utf-8") == MODEL[name], (
         f"examples/{name} is stale: run python scripts/make_model_data.py"
     )
 
 
 @pytest.mark.parametrize("name", sorted(REPORTS))
 def test_example_reports_are_current(name: str) -> None:
-    assert (ROOT / "examples" / "reports" / name).read_text() == REPORTS[name], (
+    assert (ROOT / "examples" / "reports" / name).read_text(encoding="utf-8") == REPORTS[name], (
         f"examples/reports/{name} is stale: run python scripts/build_reports.py"
     )
