@@ -6,6 +6,7 @@ from hypothesis import strategies as st
 
 from invoice_clock.check import RULES, check
 from invoice_clock.contract import ContractError, parse_export
+from invoice_clock.measure import measure
 
 HEADER = (
     "record_id,payer_unit,payee_id,payee_size,amount,currency,service_date,invoice_date,"
@@ -102,6 +103,22 @@ def test_ic004_payment_outside_the_reporting_window() -> None:
 def test_ic004_a_date_long_before_the_window() -> None:
     result = run(row(service_date="2019-12-31"))
     assert rules_of(result) == ["IC-004"]
+    assert result.findings[0].expected == "at most 730 days before the window starts on 2024-01-01"
+
+
+def test_a_row_paid_outside_the_window_is_flagged_and_left_out_of_measure() -> None:
+    result = run(GOOD, row(record_id="P-2", paid_date="2024-07-02", due_date="2024-07-31"))
+    assert rules_of(result) == ["IC-004"]
+    assert result.passed
+    assert result.lines_outside_window() == {6}
+    total = {item.segment.name: item for item in measure(result)}["total"]
+    assert (total.n, total.no_date, total.excluded, total.median) == (1, 0, 1, 14.0)
+
+
+def test_a_window_that_starts_on_the_first_calendar_day_does_not_overflow() -> None:
+    result = run(GOOD, meta="# profile: payer\n# window: 0001-01-01..2024-06-30\n")
+    assert result.passed
+    assert result.findings == []
 
 
 def unit_rows(count: int, unit: str = "Unit F") -> list[str]:
@@ -122,6 +139,17 @@ def test_ic005_needs_enough_rows() -> None:
     assert run(*unit_rows(19)).findings == []
 
 
+def test_ic005_counts_only_usable_rows() -> None:
+    broken = [
+        row(record_id=f"X-{index}", payer_unit="Unit F", invoice_date="2024-01-10", amount="0")
+        for index in range(5)
+    ]
+    misuse = [f for f in run(*unit_rows(20), *broken).findings if f.rule == "IC-005"]
+    assert "on 20 of 20 usable rows" in misuse[0].value
+    assert "confirm whether same-day receipt is expected" in misuse[0].expected
+    assert "IC-005" not in rules_of(run(*unit_rows(19), *broken))
+
+
 def test_ic005_threshold_can_be_raised() -> None:
     rows = unit_rows(20)[:12] + [
         row(record_id=f"G-{index}", payer_unit="Unit F") for index in range(8)
@@ -137,10 +165,25 @@ def test_ic006_amounts_that_are_not_positive_numbers(amount: str) -> None:
     assert rules_of(result) == ["IC-006"]
 
 
-def test_ic007_a_record_id_that_appears_twice() -> None:
+def test_ic007_marks_every_row_that_shares_a_record_id() -> None:
     result = run(GOOD, row(paid_date="2024-01-25"))
     assert rules_of(result) == ["IC-007"]
-    assert "first seen on line 5" in result.findings[0].expected
+    assert [(finding.line, finding.expected) for finding in result.findings] == [
+        (5, "unique; the same ID is also on line 6"),
+        (6, "unique; the same ID is also on line 5"),
+    ]
+
+
+@pytest.mark.parametrize("fast_first", [True, False])
+def test_rows_that_share_a_record_id_stay_out_of_measure_in_any_order(fast_first: bool) -> None:
+    fast = row(
+        approved_date="2024-01-10", finance_received_date="2024-01-11", paid_date="2024-01-11"
+    )
+    slow = row(paid_date="2024-02-11")
+    result = run(*([fast, slow] if fast_first else [slow, fast]))
+    assert result.count("error") == 2
+    total = {item.segment.name: item for item in measure(result)}["total"]
+    assert (total.n, total.excluded, total.median, total.within_30) == (0, 2, None, None)
 
 
 def test_ic008_paid_after_the_due_date_is_a_notice_only() -> None:
@@ -165,11 +208,28 @@ def test_the_vendor_profile_accepts_open_invoices() -> None:
         ("# window: 2024-06-30..2024-01-01\n" + HEADER + "\n", "window"),
         ("# export_date: 15.07.2024\n" + HEADER + "\n", "export_date"),
         ("# only a comment\n", "no header"),
+        ("# export_date:\n" + HEADER + "\n", "line 1: export_date needs a date in YYYY-MM-DD"),
+        ("# profile: payer\n# window:  \n" + HEADER + "\n", "line 2: window needs two dates"),
+        ("#profile:\n" + HEADER + "\n", "profile needs payer or vendor"),
     ],
 )
 def test_files_that_cannot_be_read_against_the_contract(text: str, message: str) -> None:
     with pytest.raises(ContractError, match=message):
         parse_export(text, source="test.csv")
+
+
+def test_a_row_of_empty_cells_is_an_error_not_a_skipped_line() -> None:
+    result = run(GOOD, "," * (len(COLUMNS) - 1))
+    assert not result.passed
+    assert [(f.rule, f.line, f.field, f.value) for f in result.findings] == [
+        ("IC-001", 6, "(row)", "all cells empty")
+    ]
+
+
+def test_blank_lines_between_rows_are_skipped() -> None:
+    result = run(GOOD, "", "   ", row(record_id="P-2"))
+    assert result.passed
+    assert [r.line for r in result.export.rows] == [5, 8]
 
 
 def test_findings_come_errors_first_then_by_line() -> None:

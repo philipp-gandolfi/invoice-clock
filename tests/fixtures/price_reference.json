@@ -12,5 +12,15 @@
   ],
   "waiting": [
     {"label": "1 million for one day at 4.24% a year", "amount": 1000000, "rate": 0.0424, "days": 1, "compound": 113.8}
+  ],
+  "range_error": "The annualized result is outside the supported numeric range.",
+  "out_of_range": [
+    {"label": "90% fee for being paid one day earlier", "fee": 0.9, "days_earlier": 1},
+    {"label": "99% fee for being paid half a day earlier", "fee": 0.99, "days_earlier": 0.5}
+  ],
+  "offer_days_refused": [
+    {"label": "early payment before the invoice", "standard_days": 30, "paid_after_days": -2},
+    {"label": "early payment on the standard day", "standard_days": 30, "paid_after_days": 30},
+    {"label": "early payment after the standard day", "standard_days": 30, "paid_after_days": 31}
   ]
 }

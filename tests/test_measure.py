@@ -60,7 +60,9 @@ def test_each_stretch_is_measured_and_labeled() -> None:
     assert stats[("finance", None)].median == 2.5
     assert stats[("vendor_wait", None)].p90 == 32
     assert total.within_30 == 1.0
-    assert total.label == "total: received_date -> paid_date, calendar days, n=2, left out=0"
+    assert total.label == (
+        "total: received_date -> paid_date, calendar days, n=2, no date=0, left out=0"
+    )
     assert ("open_age", None) not in stats
 
 
@@ -76,7 +78,8 @@ def test_a_missing_optional_date_removes_the_row_from_that_stretch_only() -> Non
     stats = stats_for(
         line("P-1", "Unit A", "2024-01-01", "2024-01-05", "", "2024-01-17", "2024-01-19"),
     )
-    assert (stats[("review", None)].n, stats[("review", None)].excluded) == (0, 0)
+    review = stats[("review", None)]
+    assert (review.n, review.no_date, review.excluded) == (0, 1, 0)
     assert stats[("total", None)].n == 1
 
 
@@ -116,6 +119,20 @@ def test_open_invoices_age_until_the_export_date() -> None:
     )
     assert (stats[("open_age", None)].n, stats[("open_age", None)].median) == (1, 30)
     assert (stats[("vendor_wait", None)].n, stats[("vendor_wait", None)].median) == (1, 31)
+    # Each stretch names its own denominator: paid invoices for vendor_wait, open ones for open_age.
+    assert stats[("vendor_wait", None)].no_date == stats[("open_age", None)].no_date == 0
+
+
+def test_open_invoices_without_an_export_date_count_as_no_date() -> None:
+    header = "record_id,payer_unit,payee_id,amount,currency,invoice_date,paid_date"
+    stats = stats_for(
+        "A-1,Unit C,Vendor A,10.00,USD,2024-06-15,",
+        "A-2,Unit C,Vendor A,10.00,USD,2024-05-01,2024-06-01",
+        meta="# profile: vendor\n",
+        header=header,
+    )
+    open_age = stats[("open_age", None)]
+    assert (open_age.n, open_age.no_date, open_age.excluded) == (0, 1, 0)
 
 
 dates_in_order = st.lists(st.integers(0, 90), min_size=4, max_size=4).map(

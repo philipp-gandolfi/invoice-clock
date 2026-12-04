@@ -1,5 +1,9 @@
 {
   "file": "vendor-view.csv",
+  "notes": [
+    "SYNTHETIC MODEL DATA. No real records.",
+    "One fictional small contractor's own invoices to two units, paid and open."
+  ],
   "profile": "vendor",
   "export_date": "2024-07-15",
   "window": [
@@ -14,6 +18,7 @@
     "info": 6
   },
   "rows_with_errors": 0,
+  "rows_outside_window": 0,
   "not_applied": [],
   "findings": [
     {

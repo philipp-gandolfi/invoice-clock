@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import date
 from decimal import Decimal, InvalidOperation
 
 from invoice_clock.contract import (
@@ -69,6 +69,8 @@ class CheckResult:
     export: Export
     findings: list[Finding]
     skipped: list[str] = field(default_factory=list)
+    #: Lines whose anchor date lies outside the reporting window (IC-004).
+    outside_window: set[int] = field(default_factory=set)
 
     def count(self, severity: str) -> int:
         return sum(1 for finding in self.findings if finding.severity == severity)
@@ -80,11 +82,15 @@ class CheckResult:
         return counts
 
     def lines_with_errors(self) -> set[int]:
-        return {
-            finding.line
-            for finding in self.findings
-            if finding.severity == "error" and finding.line is not None
-        }
+        return _error_lines(self.findings)
+
+    def lines_outside_window(self) -> set[int]:
+        """Lines without an error whose anchor date lies outside the reporting window."""
+        return self.outside_window - self.lines_with_errors()
+
+    def lines_left_out(self) -> set[int]:
+        """Lines that measure leaves out: an error, or an anchor date outside the window."""
+        return self.lines_with_errors() | self.outside_window
 
     @property
     def passed(self) -> bool:
@@ -103,22 +109,47 @@ def check(
         raise ValueError("the misuse threshold is a share between 0 and 1, such as 0.5")
     if misuse_min_rows < 1:
         raise ValueError("the misuse minimum must be at least one row")
-    findings: list[Finding] = []
-    first_seen: dict[str, int] = {}
+    lines_by_id: dict[str, list[int]] = defaultdict(list)
     for row in export.rows:
-        findings.extend(_check_row(export, row, first_seen, lookback_days))
-    findings.extend(_check_misuse(export, misuse_threshold, misuse_min_rows))
+        if row.get("record_id"):
+            lines_by_id[row.get("record_id")].append(row.line)
+    repeated = {record_id: lines for record_id, lines in lines_by_id.items() if len(lines) > 1}
+
+    findings: list[Finding] = []
+    outside: set[int] = set()
+    for row in export.rows:
+        findings.extend(_check_row(export, row, repeated, lookback_days))
+        if _outside_window(export, row):
+            outside.add(row.line)
+    findings.extend(
+        _check_misuse(export, _error_lines(findings), misuse_threshold, misuse_min_rows)
+    )
     findings.sort(key=Finding.sort_key)
     skipped = []
     if export.export_date is None:
         skipped.append("IC-003 (the file has no export date)")
     if export.window is None:
         skipped.append("IC-004 (the file has no reporting window)")
-    return CheckResult(export, findings, skipped)
+    return CheckResult(export, findings, skipped, outside)
+
+
+def _error_lines(findings: list[Finding]) -> set[int]:
+    return {
+        finding.line
+        for finding in findings
+        if finding.severity == "error" and finding.line is not None
+    }
+
+
+def _outside_window(export: Export, row: Row) -> bool:
+    if export.window is None:
+        return False
+    anchor = parse_date(row.get(export.profile.anchor))
+    return anchor is not None and not export.window[0] <= anchor <= export.window[1]
 
 
 def _check_row(
-    export: Export, row: Row, first_seen: dict[str, int], lookback_days: int
+    export: Export, row: Row, repeated: dict[str, list[int]], lookback_days: int
 ) -> list[Finding]:
     found: list[Finding] = []
     record_id = row.get("record_id")
@@ -127,6 +158,9 @@ def _check_row(
         found.append(Finding(rule, row.line, record_id, field, value, expected))
 
     profile = export.profile
+    if not any(value.strip() for value in row.values.values()):
+        add("IC-001", "(row)", "all cells empty", "one invoice per row; delete empty rows")
+        return found
     if row.cells != len(export.header):
         add(
             "IC-001", "(row)", f"{row.cells} cells", f"{len(export.header)} cells, as in the header"
@@ -139,7 +173,12 @@ def _check_row(
             add("IC-001", name, "", "a value")
     currency = row.get("currency")
     if currency and not CURRENCY.match(currency):
-        add("IC-001", "currency", currency, "a three-letter ISO 4217 code such as USD")
+        add(
+            "IC-001",
+            "currency",
+            currency,
+            "three capital letters, as in ISO 4217 codes such as USD",
+        )
     size = row.get("payee_size")
     if size and size not in PAYEE_SIZES:
         add("IC-001", "payee_size", size, "small, mwdbe or other")
@@ -198,14 +237,13 @@ def _check_row(
                 str(anchor),
                 f"within the reporting window {start} to {end}",
             )
-        floor = start - timedelta(days=lookback_days)
         for name, value in dates.items():
-            if value < floor:
+            if (start - value).days > lookback_days:
                 add(
                     "IC-004",
                     name,
                     str(value),
-                    f"not before {floor} ({lookback_days} days before the window)",
+                    f"at most {lookback_days} days before the window starts on {start}",
                 )
 
     raw_amount = row.get("amount")
@@ -218,16 +256,10 @@ def _check_row(
     if amount is None or amount <= 0:
         add("IC-006", "amount", raw_amount, "a number greater than zero, with a dot for decimals")
 
-    if record_id:
-        if record_id in first_seen:
-            add(
-                "IC-007",
-                "record_id",
-                record_id,
-                f"unique; first seen on line {first_seen[record_id]}",
-            )
-        else:
-            first_seen[record_id] = row.line
+    if record_id in repeated:
+        others = [str(line) for line in repeated[record_id] if line != row.line]
+        where = f"line {others[0]}" if len(others) == 1 else f"lines {', '.join(others)}"
+        add("IC-007", "record_id", record_id, f"unique; the same ID is also on {where}")
 
     if "paid_date" in dates and "due_date" in dates and dates["paid_date"] > dates["due_date"]:
         late = (dates["paid_date"] - dates["due_date"]).days
@@ -240,10 +272,18 @@ def _check_row(
     return found
 
 
-def _check_misuse(export: Export, threshold: float, min_rows: int) -> list[Finding]:
-    """IC-005: a unit whose invoice_date equals received_date on most rows."""
+def _check_misuse(
+    export: Export, error_lines: set[int], threshold: float, min_rows: int
+) -> list[Finding]:
+    """IC-005: a unit whose invoice_date equals received_date on most usable rows.
+
+    Usable rows have no error and both dates. The share is a signal to confirm with the unit,
+    not proof: same-day receipt can be legitimate.
+    """
     flags: dict[str, list[bool]] = defaultdict(list)
     for row in export.rows:
+        if row.line in error_lines:
+            continue
         invoice, received = (
             parse_date(row.get("invoice_date")),
             parse_date(row.get("received_date")),
@@ -260,9 +300,10 @@ def _check_misuse(export: Export, threshold: float, min_rows: int) -> list[Findi
                     None,
                     "",
                     "invoice_date",
-                    f"{unit}: equals received_date on {same} of {len(equal)} rows "
+                    f"{unit}: equals received_date on {same} of {len(equal)} usable rows "
                     f"({same / len(equal):.0%})",
-                    f"at most {threshold:.0%} of a unit's rows",
+                    f"at most {threshold:.0%} of a unit's usable rows; "
+                    "confirm whether same-day receipt is expected",
                 )
             )
     return found

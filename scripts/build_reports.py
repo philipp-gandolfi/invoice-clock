@@ -17,11 +17,12 @@ from invoice_clock import report  # noqa: E402
 from invoice_clock.check import check  # noqa: E402
 from invoice_clock.contract import read_export  # noqa: E402
 from invoice_clock.measure import measure  # noqa: E402
-from invoice_clock.price import read_offers  # noqa: E402
+from invoice_clock.price import read_offer_file  # noqa: E402
 
 EXAMPLES = ROOT / "examples"
 REPORTS = EXAMPLES / "reports"
-#: 3-month Treasury bill, secondary market, October 2026 average (FRED series TB3MS).
+#: Illustrative reference rate: 3-month Treasury bill, October 2026 average, on a discount
+#: basis (FRED series TB3MS). Shown for comparison only.
 REFERENCE_RATE = 0.0405
 
 
@@ -29,7 +30,7 @@ def render_all() -> dict[str, str]:
     """Report file name -> exact text."""
     city = check(read_export(EXAMPLES / "model-city-2024h1.csv"))
     vendor = check(read_export(EXAMPLES / "vendor-view.csv"))
-    offers = read_offers(EXAMPLES / "carrier-offers.csv")
+    offers = read_offer_file(EXAMPLES / "carrier-offers.csv")
     return {
         "check-model-city.md": report.check_markdown(city),
         "measure-model-city.md": report.measure_markdown(measure(city), city, "calendar"),
@@ -42,7 +43,7 @@ def render_all() -> dict[str, str]:
         "check-vendor-view.md": report.check_markdown(vendor),
         "measure-vendor-view.md": report.measure_markdown(measure(vendor), vendor, "calendar"),
         "price-carrier-offers.md": report.offers_markdown(
-            offers, "carrier-offers.csv", REFERENCE_RATE
+            offers.offers, "carrier-offers.csv", REFERENCE_RATE, offers.notes
         ),
         "check-vendor-view.json": json.dumps(report.check_json(vendor), indent=2) + "\n",
     }

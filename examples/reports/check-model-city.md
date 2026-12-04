@@ -4,7 +4,7 @@ File: `model-city-2024h1.csv` · Profile: payer · Export date: 2024-07-15 · Wi
 > SYNTHETIC MODEL DATA. No real records.
 > A fictional city's payment export, first half of 2024. Units, vendors and amounts are invented; the defects are illustrative.
 
-**FAIL: 41 errors on 41 rows, 15 warnings, 392 notices. 1,959 rows have no error and count in measure.**
+**FAIL: 43 errors on 43 rows, 15 warnings, 392 notices. 1,947 rows count in measure; 10 rows without an error have paid_date outside the reporting window and are left out.**
 
 ## Rules
 
@@ -16,7 +16,7 @@ File: `model-city-2024h1.csv` · Profile: payer · Export date: 2024-07-15 · Wi
 | IC-004 | warning | The anchor date lies outside the reporting window, or a date lies more than 730 days before it | 14 |
 | IC-005 | warning | One unit has the invoice date equal to the receipt date on most rows | 1 |
 | IC-006 | error | The amount is missing, unreadable, zero or negative | 2 |
-| IC-007 | error | A record ID appears more than once | 2 |
+| IC-007 | error | A record ID appears more than once | 4 |
 | IC-008 | info | Paid after the due date | 392 |
 
 ## Errors and warnings
@@ -28,10 +28,12 @@ File: `model-city-2024h1.csv` · Profile: payer · Export date: 2024-07-15 · Wi
 | 217 | P-2024-00211 | IC-002 | error | finance_received_date | 2024-01-11 is before approved_date 2024-01-17 | finance_received_date on or after approved_date |
 | 237 | P-2024-00231 | IC-002 | error | finance_received_date | 2024-04-26 is before approved_date 2024-05-03 | finance_received_date on or after approved_date |
 | 251 | P-2024-00245 | IC-002 | error | finance_received_date | 2024-02-27 is before approved_date 2024-03-08 | finance_received_date on or after approved_date |
+| 293 | P-2024-01809 | IC-007 | error | record_id | P-2024-01809 | unique; the same ID is also on line 1815 |
 | 294 | P-2024-00288 | IC-006 | error | amount | 0.00 | a number greater than zero, with a dot for decimals |
 | 386 | P-2024-00380 | IC-002 | error | finance_received_date | 2024-02-01 is before approved_date 2024-02-10 | finance_received_date on or after approved_date |
 | 477 | P-2024-00471 | IC-001 | error | finance_received_date | (empty) | an ISO date (YYYY-MM-DD) |
-| 502 | P-2024-00472 | IC-007 | error | record_id | P-2024-00472 | unique; first seen on line 478 |
+| 478 | P-2024-00472 | IC-007 | error | record_id | P-2024-00472 | unique; the same ID is also on line 502 |
+| 502 | P-2024-00472 | IC-007 | error | record_id | P-2024-00472 | unique; the same ID is also on line 478 |
 | 538 | P-2024-00532 | IC-001 | error | received_date | 04/15/2024 | an ISO date (YYYY-MM-DD) |
 | 567 | P-2024-00561 | IC-001 | error | received_date | 01/05/2024 | an ISO date (YYYY-MM-DD) |
 | 662 | P-2024-00656 | IC-003 | error | paid_date | 2042-04-05 | on or before the export date 2024-07-15 |
@@ -62,7 +64,7 @@ File: `model-city-2024h1.csv` · Profile: payer · Export date: 2024-07-15 · Wi
 | 1735 | P-2024-01729 | IC-002 | error | finance_received_date | 2024-06-13 is before approved_date 2024-06-24 | finance_received_date on or after approved_date |
 | 1760 | P-2024-01754 | IC-002 | error | finance_received_date | 2024-01-16 is before approved_date 2024-01-24 | finance_received_date on or after approved_date |
 | 1770 | P-2024-01764 | IC-002 | error | finance_received_date | 2024-06-25 is before approved_date 2024-07-02 | finance_received_date on or after approved_date |
-| 1815 | P-2024-01809 | IC-007 | error | record_id | P-2024-01809 | unique; first seen on line 293 |
+| 1815 | P-2024-01809 | IC-007 | error | record_id | P-2024-01809 | unique; the same ID is also on line 293 |
 | 1975 | P-2024-01969 | IC-006 | error | amount | 0.00 | a number greater than zero, with a dot for decimals |
 | 122 | P-2024-00116 | IC-004 | warning | paid_date | 2024-07-02 | within the reporting window 2024-01-01 to 2024-06-30 |
 | 207 | P-2024-00201 | IC-004 | warning | paid_date | 2024-07-07 | within the reporting window 2024-01-01 to 2024-06-30 |
@@ -78,7 +80,7 @@ File: `model-city-2024h1.csv` · Profile: payer · Export date: 2024-07-15 · Wi
 | 1698 | P-2024-01692 | IC-004 | warning | paid_date | 2024-07-09 | within the reporting window 2024-01-01 to 2024-06-30 |
 | 1812 | P-2024-01806 | IC-004 | warning | paid_date | 2024-07-04 | within the reporting window 2024-01-01 to 2024-06-30 |
 | 1864 | P-2024-01858 | IC-004 | warning | paid_date | 2024-07-08 | within the reporting window 2024-01-01 to 2024-06-30 |
-| file |  | IC-005 | warning | invoice_date | Unit F: equals received_date on 153 of 215 rows (71%) | at most 50% of a unit's rows |
+| file |  | IC-005 | warning | invoice_date | Unit F: equals received_date on 152 of 213 usable rows (71%) | at most 50% of a unit's usable rows; confirm whether same-day receipt is expected |
 
 ## Notices (first 10 of 392)
 

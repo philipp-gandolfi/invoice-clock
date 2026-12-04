@@ -6,10 +6,13 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from invoice_clock.price import (
+    RANGE_ERROR,
     cost_of_waiting,
     early_payment_cost,
+    offer_days,
     parse_percent,
     parse_terms,
+    read_offer_file,
     read_offers,
     terms_cost,
 )
@@ -158,3 +161,38 @@ def test_an_offer_with_a_broken_number_names_the_offer(tmp_path: Path) -> None:
     )
     with pytest.raises(ValueError, match="offer 1"):
         read_offers(path)
+
+
+def test_results_outside_the_numeric_range_give_the_shared_message() -> None:
+    assert REFERENCE["range_error"] == RANGE_ERROR
+    for case in REFERENCE["out_of_range"]:
+        with pytest.raises(ValueError, match="outside the supported numeric range"):
+            early_payment_cost(case["fee"], case["days_earlier"])
+    with pytest.raises(ValueError, match="outside the supported numeric range"):
+        cost_of_waiting(1, 1e6, 1e6)
+
+
+@pytest.mark.parametrize("case", REFERENCE["offer_days_refused"], ids=lambda case: case["label"])
+def test_an_early_payment_comes_before_the_standard_day_and_not_before_day_0(case: dict) -> None:
+    with pytest.raises(ValueError, match="0 days or more"):
+        offer_days(case["standard_days"], case["paid_after_days"])
+
+
+def test_offer_days_are_the_days_saved() -> None:
+    assert (offer_days(35, 2), offer_days(35, 0)) == (33, 35)
+
+
+def test_an_offers_file_refuses_a_payment_before_the_invoice(tmp_path: Path) -> None:
+    path = tmp_path / "offers.csv"
+    path.write_text(
+        "offer_id,description,fee_percent,standard_days,paid_after_days\nX1,Odd,3,30,-2\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="offer 1: the early payment must come 0 days or more"):
+        read_offers(path)
+
+
+def test_an_offers_file_keeps_its_notes() -> None:
+    offer_file = read_offer_file(ROOT / "examples" / "carrier-offers.csv")
+    assert offer_file.notes[0] == "SYNTHETIC MODEL DATA. No real records."
+    assert len(offer_file.offers) == 5

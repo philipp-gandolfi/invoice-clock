@@ -33,3 +33,8 @@ def test_example_reports_are_current(name: str) -> None:
     assert (ROOT / "examples" / "reports" / name).read_text(encoding="utf-8") == REPORTS[name], (
         f"examples/reports/{name} is stale: run python scripts/build_reports.py"
     )
+
+
+@pytest.mark.parametrize("name", sorted(REPORTS))
+def test_every_example_report_says_it_comes_from_synthetic_data(name: str) -> None:
+    assert "SYNTHETIC MODEL DATA" in REPORTS[name], f"examples/reports/{name} lost the notice"

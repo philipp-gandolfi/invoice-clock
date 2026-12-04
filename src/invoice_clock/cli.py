@@ -25,7 +25,7 @@ from invoice_clock.price import (
     cost_of_waiting,
     early_payment_cost,
     parse_percent,
-    read_offers,
+    read_offer_file,
     terms_cost,
 )
 
@@ -100,7 +100,9 @@ def build_parser() -> argparse.ArgumentParser:
     what.add_argument("--offers", type=Path, help="CSV file of offers to compare")
     pricer.add_argument("--days-earlier", type=float, help="with --fee: days paid earlier")
     pricer.add_argument("--days", type=float, help="with --amount: days of waiting")
-    pricer.add_argument("--rate", type=_percent, help="yearly reference rate in percent")
+    pricer.add_argument(
+        "--rate", type=_percent, help="yearly reference rate in percent, shown for comparison"
+    )
     pricer.add_argument("--report", type=Path, help="with --offers: write a Markdown table")
 
     sub.add_parser("contract", help="print the data contract in short")
@@ -181,11 +183,14 @@ def _price(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
             parser.error("--amount needs --days and --rate")
         print(report.wait_text(cost_of_waiting(args.amount, args.rate, args.days)))
     else:
-        offers = read_offers(args.offers)
-        print(report.offers_text(offers))
+        offer_file = read_offer_file(args.offers)
+        print(report.offers_text(offer_file.offers))
         if args.report:
             args.report.write_text(
-                report.offers_markdown(offers, args.offers.name, args.rate), encoding="utf-8"
+                report.offers_markdown(
+                    offer_file.offers, args.offers.name, args.rate, offer_file.notes
+                ),
+                encoding="utf-8",
             )
     return 0
 

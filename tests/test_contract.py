@@ -121,6 +121,27 @@ def test_headers_that_cannot_be_read(text: str, message: str) -> None:
         parse_export("# profile: vendor\n" + text, source="t.csv")
 
 
+def test_a_quotation_mark_that_is_never_closed_does_not_swallow_the_next_row() -> None:
+    text = (
+        "# profile: vendor\n"
+        "record_id,payer_unit,payee_id,amount,currency,invoice_date,note\n"
+        'A-1,Unit C,Vendor A,10.00,USD,2024-01-02,"left open\n'
+        "A-2,Unit C,Vendor A,10.00,USD,2024-01-03,fine\n"
+    )
+    with pytest.raises(ContractError, match="starts on line 3 cannot be read as CSV"):
+        parse_export(text, source="t.csv")
+
+
+def test_a_stray_quotation_mark_inside_a_value_stops_the_run() -> None:
+    text = (
+        "# profile: vendor\n"
+        "record_id,payer_unit,payee_id,amount,currency,invoice_date\n"
+        'A-1,Unit C,"Vendor" A,10.00,USD,2024-01-02\n'
+    )
+    with pytest.raises(ContractError, match="line 3"):
+        parse_export(text, source="t.csv")
+
+
 def test_a_file_that_is_not_utf8_is_refused_with_a_hint(tmp_path: Path) -> None:
     path = tmp_path / "excel.csv"
     path.write_bytes("record_id,payer_unit\nA-1,Café\n".encode("cp1252"))

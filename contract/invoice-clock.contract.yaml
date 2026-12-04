@@ -10,15 +10,19 @@ version: "0.1"
 license: Apache-2.0
 
 file:
-  format: CSV, UTF-8, comma-separated, one header row. Spaces around a value are ignored.
+  format: >-
+    CSV, UTF-8, comma-separated, one header row, read strictly: a quotation mark that is never
+    closed stops the run with the line where the record starts. Spaces around a value are
+    ignored. Blank lines are skipped; a row whose cells are all empty is an error (IC-001).
   metadata: >-
     Optional comment lines before the header, written "# key: value". Known keys are
-    profile, export_date and window (START..END). Any other comment line is kept as a note.
+    profile, export_date and window (START..END). A known key written without a value stops
+    the run. Any other comment line is kept as a note and shown in every report.
 
 fields:
   record_id:
     type: text
-    meaning: One invoice or payment. Unique within the file.
+    meaning: One invoice. Unique within the file, because a file holds one row per invoice.
   payer_unit:
     type: text
     meaning: The paying department or unit.
@@ -35,7 +39,9 @@ fields:
   currency:
     type: text
     pattern: "[A-Z]{3}"
-    meaning: ISO 4217 code such as USD.
+    meaning: >-
+      ISO 4217 code such as USD. The validator checks the three-letter format, not the list
+      of codes.
   service_date:
     type: date
     meaning: When the work was delivered or the goods arrived.
@@ -63,7 +69,9 @@ chain: [invoice_date, received_date, approved_date, finance_received_date, paid_
 
 profiles:
   payer:
-    meaning: A payer's payment export, one row per paid invoice.
+    meaning: >-
+      A payer's payment export, one row per paid invoice. For an invoice paid in parts, use
+      the date of the final payment.
     anchor: paid_date
     required: [record_id, payer_unit, payee_id, amount, currency, invoice_date, received_date,
                finance_received_date, paid_date]
@@ -76,7 +84,9 @@ rules:
   IC-001:
     title: A required value is missing, or a value cannot be read
     severity: error
-    rule: A required value is missing, or a value cannot be read (dates must be YYYY-MM-DD).
+    rule: >-
+      A required value is missing, a value cannot be read (dates must be YYYY-MM-DD), or a row
+      has only empty cells.
   IC-002:
     title: Dates run backwards, or the due date lies before the invoice date
     severity: error
@@ -90,13 +100,16 @@ rules:
     severity: warning
     rule: >-
       The anchor date lies outside the reporting window, or any date lies more than 730 days
-      before the window starts.
+      before the window starts. A row whose anchor date lies outside the window is left out of
+      measure.
   IC-005:
     title: One unit has the invoice date equal to the receipt date on most rows
     severity: warning
     rule: >-
-      In one unit, invoice_date equals received_date on more than half of at least 20 rows,
-      a sign that the receipt date is typed into the invoice date field.
+      In one unit, invoice_date equals received_date on more than half of at least 20 usable
+      rows (rows without an error and with both dates). The receipt date may have been typed
+      into the invoice date field, but same-day receipt can be legitimate: confirm with the
+      unit.
   IC-006:
     title: The amount is missing, unreadable, zero or negative
     severity: error
@@ -104,7 +117,9 @@ rules:
   IC-007:
     title: A record ID appears more than once
     severity: error
-    rule: The record ID appears more than once.
+    rule: >-
+      The record ID appears more than once. Every row with that ID is reported and left out of
+      measure, so the order of the rows cannot change a number.
   IC-008:
     title: Paid after the due date
     severity: info

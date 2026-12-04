@@ -51,6 +51,32 @@ test("impossible inputs are refused", () => {
   assert.throws(() => calc.costOfWaiting(-1, 0.04, 10), RangeError);
 });
 
+test("results outside the numeric range give the shared message", () => {
+  assert.equal(calc.RANGE_ERROR, reference.range_error);
+  for (const item of reference.out_of_range) {
+    assert.throws(() => calc.earlyPaymentCost(item.fee, item.days_earlier), {
+      name: "RangeError",
+      message: reference.range_error
+    });
+  }
+  assert.throws(() => calc.costOfWaiting(1, 1e6, 1e6), { name: "RangeError", message: reference.range_error });
+});
+
+test("an early payment comes 0 days or more after the invoice and before the standard day", () => {
+  for (const item of reference.offer_days_refused) {
+    assert.throws(() => calc.offerDays(item.standard_days, item.paid_after_days), RangeError, item.label);
+  }
+  assert.equal(calc.offerDays(35, 2), 33);
+  assert.equal(calc.offerDays(35, 0), 35);
+});
+
+test("numbers that are not finite are refused", () => {
+  assert.throws(() => calc.earlyPaymentCost(NaN, 10), RangeError);
+  assert.throws(() => calc.earlyPaymentCost(0.03, Infinity), RangeError);
+  assert.throws(() => calc.offerDays(Infinity, 2), RangeError);
+  assert.throws(() => calc.costOfWaiting(Infinity, 0.04, 10), RangeError);
+});
+
 test("a higher fee always costs more", () => {
   for (let days = 1; days <= 365; days += 7) {
     assert.ok(calc.earlyPaymentCost(0.031, days).compound > calc.earlyPaymentCost(0.03, days).compound);

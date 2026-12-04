@@ -44,6 +44,13 @@ FIELDS: tuple[str, ...] = (
 )
 PAYEE_SIZES: tuple[str, ...] = ("small", "mwdbe", "other")
 META_KEYS: tuple[str, ...] = ("profile", "export_date", "window")
+#: What each metadata key needs when it is written without a value.
+META_NEEDS: dict[str, str] = {
+    "profile": "needs payer or vendor",
+    "export_date": "needs a date in YYYY-MM-DD format",
+    "window": "needs two dates in YYYY-MM-DD format, written START..END",
+}
+META_LINE = re.compile(r"^([a-z_]+)\s*:\s*(.*)$")
 
 ISO_DATE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
 CURRENCY = re.compile(r"^[A-Z]{3}$")
@@ -172,7 +179,8 @@ def parse_export(
     """Parse CSV text: leading '# key: value' lines, one header row, data rows.
 
     Only line feeds and carriage returns end a line, as in CSV; quoted cells may span lines.
-    Every row keeps the number of the file line it starts on.
+    Every row keeps the number of the file line it starts on. The CSV is read strictly: a
+    quotation mark that is never closed stops the run instead of swallowing the rows after it.
     """
     stream = io.StringIO(text.removeprefix("\ufeff"), newline="")
     meta: dict[str, str] = {}
@@ -187,17 +195,30 @@ def parse_export(
         if body.startswith("#") or not body.strip():
             consumed += 1
             content = body.lstrip("#").strip()
-            match = re.match(r"^([a-z_]+)\s*:\s*(.+)$", content)
+            match = META_LINE.match(content)
             if match and match.group(1) in META_KEYS:
-                meta[match.group(1)] = match.group(2).strip()
+                key, value = match.group(1), match.group(2).strip()
+                if not value:
+                    raise ContractError(f"{source}, line {consumed}: {key} {META_NEEDS[key]}")
+                meta[key] = value
             elif content:
                 notes.append(content)
             continue
         stream.seek(position)
         break
 
-    reader = csv.reader(stream)
-    header = tuple(cell.strip() for cell in next(reader))
+    reader = csv.reader(stream, strict=True)
+
+    def next_record(first_line: int) -> list[str]:
+        try:
+            return next(reader)
+        except csv.Error as error:
+            raise ContractError(
+                f"{source}: the record that starts on line {first_line} cannot be read as CSV "
+                f"({error}); a quotation mark is probably not closed"
+            ) from error
+
+    header = tuple(cell.strip() for cell in next_record(consumed + 1))
     if len(header) == 1 and ";" in header[0]:
         raise ContractError(f"{source}: the header uses semicolons; the contract expects commas")
     duplicates = sorted({column for column in header if header.count(column) > 1})
@@ -226,11 +247,11 @@ def parse_export(
     while True:
         first_line = consumed + reader.line_num + 1
         try:
-            cells = next(reader)
+            cells = next_record(first_line)
         except StopIteration:
             break
-        if not any(cell.strip() for cell in cells):
-            continue
+        if not cells or (len(cells) == 1 and not cells[0].strip()):
+            continue  # a blank line; a row of empty cells is kept and checked
         padded = cells + [""] * (len(header) - len(cells))
         rows.append(Row(first_line, dict(zip(header, padded, strict=False)), len(cells)))
 

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>invoice-clock calculator: what waiting and early payment really cost</title>
-<meta name="description" content="Turn a quick-pay fee, an early-payment discount or a waiting time into a yearly rate. Runs in your browser; nothing is sent anywhere.">
+<meta name="description" content="Turn a quick-pay fee, an early-payment discount or a waiting time into a yearly rate. The values you enter are processed in your browser.">
 <meta property="og:title" content="invoice-clock calculator">
 <meta property="og:description" content="A 3% fee for being paid 33 days earlier costs about 34% a year. Check your own offer in the browser.">
 <meta property="og:image" content="https://philipp-gandolfi.github.io/invoice-clock/social-preview.png">
@@ -44,7 +44,7 @@
 <header>
   <p class="kicker">invoice-clock · calculator</p>
   <h1>What waiting and early payment really cost</h1>
-  <p>A fee for faster payment looks small until you turn it into a yearly rate. Enter an offer or a waiting time below. Everything is calculated in your browser.</p>
+  <p>A fee for faster payment looks small until you turn it into a yearly rate. Enter an offer or a waiting time below. The values you enter are processed in your browser.</p>
 </header>
 <main>
   <noscript><p><strong>This calculator needs JavaScript.</strong> The same formulas are written out at the bottom of the page and run in the invoice-clock command line.</p></noscript>
@@ -60,7 +60,7 @@
       <div><label for="fee">Fee, in percent</label><input id="fee" type="number" inputmode="decimal" min="0" max="99" step="0.1" value="3"></div>
       <div><label for="normal">Normally paid after<span class="hint">days</span></label><input id="normal" type="number" inputmode="numeric" min="1" step="1" value="35"></div>
       <div><label for="paid">Paid early after<span class="hint">days</span></label><input id="paid" type="number" inputmode="numeric" min="0" step="1" value="2"></div>
-      <div><label for="reference">Compare with a yearly rate of<span class="hint">percent; default: 3-month U.S. Treasury bill, October 2026 average (FRED, TB3MS)</span></label><input id="reference" type="number" inputmode="decimal" min="0" step="0.01" value="4.05"></div>
+      <div><label for="reference">Reference rate for comparison<span class="hint">percent a year, illustrative. Default: the October 2026 three-month Treasury bill rate on a discount basis (FRED series TB3MS)</span></label><input id="reference" type="number" inputmode="decimal" min="0" step="0.01" value="4.05"></div>
     </div>
     <output id="early-result" for="fee normal paid reference" aria-live="polite"></output>
   </section>
@@ -79,7 +79,7 @@
   <p>The formulas: simple yearly cost = fee ÷ (1 − fee) × 365 ÷ days earlier; compounded = (1 ÷ (1 − fee)) ^ (365 ÷ days earlier) − 1. The same formulas run in the <a href="https://github.com/philipp-gandolfi/invoice-clock">invoice-clock command line</a> and are tested against the same reference values.</p>
 </main>
 <footer>
-  <p>Runs in your browser. No tracking, no cookies, and nothing you type leaves this page. Illustrations only, not financial or legal advice.</p>
+  <p>The values you enter are processed in your browser. The page sets no cookies and runs no analytics; GitHub Pages, which hosts it, may log visits. Illustrations only, not financial or legal advice.</p>
   <p>Independent open-source project by Philipp Gandolfi, Gandolfi Insight · Apache 2.0 · <a href="https://github.com/philipp-gandolfi/invoice-clock">Source on GitHub</a></p>
 </footer>
 <script src="calc.js"></script>
@@ -103,13 +103,13 @@
           throw new RangeError("Fill in the fee and both payment days.");
         }
         var fee = Number(byId("fee").value) / 100;
-        var earlier = Number(byId("normal").value) - Number(byId("paid").value);
+        var earlier = calc.offerDays(Number(byId("normal").value), Number(byId("paid").value));
         var cost = calc.earlyPaymentCost(fee, earlier);
         var text = "You give up " + plain(fee) + " to be paid " + earlier + " days earlier. As a yearly rate, that is <strong>" +
           pct(cost.simple) + "</strong> simple, or " + pct(cost.compound) + " compounded.";
         var reference = Number(byId("reference").value) / 100;
-        if (reference > 0) {
-          text += " That is " + (cost.simple / reference).toFixed(1) + " times a yearly rate of " + plain(reference) + ".";
+        if (isFinite(reference) && reference > 0) {
+          text += " Reference rate for comparison: " + plain(reference) + " a year.";
         }
         out.className = "";
         out.innerHTML = text;

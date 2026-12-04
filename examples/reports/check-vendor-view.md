@@ -4,7 +4,7 @@ File: `vendor-view.csv` · Profile: vendor · Export date: 2024-07-15 · Window:
 > SYNTHETIC MODEL DATA. No real records.
 > One fictional small contractor's own invoices to two units, paid and open.
 
-**PASS: no errors, 0 warnings, 6 notices. All 24 rows count in measure.**
+**PASS: no errors, 0 warnings, 6 notices. 24 rows count in measure.**
 
 ## Rules
 

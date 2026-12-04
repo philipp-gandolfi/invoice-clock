@@ -15,7 +15,7 @@ VENDOR = ROOT / "examples" / "vendor-view.csv"
 def test_check_fails_on_the_model_export_and_writes_a_report(tmp_path: Path, capsys) -> None:
     report = tmp_path / "check.md"
     assert main(["check", str(CITY), "--report", str(report)]) == 1
-    assert "FAIL: 41 errors on 41 rows" in capsys.readouterr().out
+    assert "FAIL: 43 errors on 43 rows" in capsys.readouterr().out
     text = report.read_text(encoding="utf-8")
     for rule in ("IC-001", "IC-002", "IC-003", "IC-004", "IC-005", "IC-006", "IC-007", "IC-008"):
         assert f"| {rule} |" in text
@@ -31,20 +31,26 @@ def test_check_writes_json(tmp_path: Path) -> None:
     target = tmp_path / "check.json"
     main(["check", str(CITY), "--json", str(target)])
     data = json.loads(target.read_text(encoding="utf-8"))
-    assert data["counts"]["error"] == 41
+    assert data["counts"]["error"] == 41 + 2  # both rows of each repeated record ID
     assert data["passed"] is False
+    assert data["rows_outside_window"] == 10
+    assert data["notes"][0] == "SYNTHETIC MODEL DATA. No real records."
 
 
 def test_measure_labels_every_stretch(capsys, tmp_path: Path) -> None:
     target = tmp_path / "measure.json"
     assert main(["measure", str(CITY), "--json", str(target)]) == 0
     out = capsys.readouterr().out
-    assert "check: 41 errors on 41 rows; those rows are left out" in out
+    assert (
+        "Left out: 43 rows with an error in check; 10 rows with paid_date outside the reporting "
+        "window." in out
+    )
     for stretch in ("intake", "review", "handoff", "finance", "department", "total", "vendor_wait"):
         assert stretch in out
     labels = [item["label"] for item in json.loads(target.read_text(encoding="utf-8"))["stretches"]]
     assert (
-        "finance: finance_received_date -> paid_date, calendar days, n=1959, left out=41" in labels
+        "finance: finance_received_date -> paid_date, calendar days, n=1947, no date=0, "
+        "left out=53" in labels
     )
 
 
@@ -68,7 +74,10 @@ def test_measure_by_unit_writes_a_section_per_unit(tmp_path: Path) -> None:
     [
         (["--fee", "3", "--days-earlier", "33"], ["34.2% simple", "40.1% compounded"]),
         (["--terms", "2/10 net 30"], ["37.2% simple", "44.6% compounded"]),
-        (["--fee", "3%", "--days-earlier", "33", "--rate", "4.05"], ["8.4 times as high"]),
+        (
+            ["--fee", "3%", "--days-earlier", "33", "--rate", "4.05"],
+            ["Reference rate for comparison: 4.05% a year"],
+        ),
         (["--amount", "100000", "--days", "90", "--rate", "4.05"], ["costs 998.63 simple"]),
     ],
 )
@@ -83,9 +92,9 @@ def test_price_offers_writes_a_table(tmp_path: Path) -> None:
     report = tmp_path / "offers.md"
     offers = ROOT / "examples" / "carrier-offers.csv"
     assert main(["price", "--offers", str(offers), "--rate", "4.05", "--report", str(report)]) == 0
-    assert "| Q1 | Broker 1 quick pay | 3% | 35 | 2 | 33 | 34.2% | 40.1% |" in report.read_text(
-        encoding="utf-8"
-    )
+    text = report.read_text(encoding="utf-8")
+    assert "| Q1 | Broker 1 quick pay | 3% | 35 | 2 | 33 | 34.2% | 40.1% |" in text
+    assert "> SYNTHETIC MODEL DATA. No real records." in text
 
 
 @pytest.mark.parametrize(
@@ -108,9 +117,26 @@ def test_a_missing_file_ends_with_status_2(capsys) -> None:
     assert "invoice-clock:" in capsys.readouterr().err
 
 
-def test_impossible_prices_end_with_status_2() -> None:
+def test_impossible_prices_end_with_status_2(capsys) -> None:
     assert main(["price", "--fee", "100", "--days-earlier", "10"]) == 2
     assert main(["price", "--terms", "2/30 net 10"]) == 2
+    assert main(["price", "--fee", "90", "--days-earlier", "1"]) == 2
+    assert "outside the supported numeric range" in capsys.readouterr().err
+
+
+def test_a_quotation_mark_that_is_never_closed_ends_with_status_2(tmp_path: Path, capsys) -> None:
+    broken = tmp_path / "broken.csv"
+    broken.write_text(
+        "# profile: vendor\n"
+        "record_id,payer_unit,payee_id,amount,currency,invoice_date,note\n"
+        'A-1,Unit C,Vendor A,10.00,USD,2024-01-02,"left open\n'
+        "A-2,Unit C,Vendor A,10.00,USD,2024-01-03,fine\n",
+        encoding="utf-8",
+    )
+    assert main(["check", str(broken)]) == 2
+    err = capsys.readouterr().err
+    assert "the record that starts on line 3 cannot be read as CSV" in err
+    assert "quotation mark" in err
 
 
 def test_contract_lists_the_rules(capsys) -> None:

@@ -81,12 +81,18 @@ SEGMENTS: tuple[Segment, ...] = (
 
 @dataclass(frozen=True)
 class SegmentStats:
-    """The numbers for one stretch, and what they measure."""
+    """The numbers for one stretch, and what they measure.
+
+    The rows a stretch applies to add up to n + no_date + excluded: n rows measured,
+    no_date rows without an error that lack a date the stretch needs, and excluded rows
+    left out for an error in check or an anchor date outside the reporting window.
+    """
 
     segment: Segment
     group: str | None
     basis: str
     n: int
+    no_date: int
     excluded: int
     median: float | None
     p90: int | None
@@ -96,7 +102,7 @@ class SegmentStats:
     def label(self) -> str:
         return (
             f"{self.segment.name}: {self.segment.start} -> {self.segment.end}, "
-            f"{self.basis} days, n={self.n}, left out={self.excluded}"
+            f"{self.basis} days, n={self.n}, no date={self.no_date}, left out={self.excluded}"
         )
 
 
@@ -142,7 +148,7 @@ def measure(
     if basis not in ("calendar", "business"):
         raise ValueError("basis must be calendar or business")
     export = result.export
-    bad_lines = result.lines_with_errors()
+    bad_lines = result.lines_left_out()
     groups: list[tuple[str | None, list[Row]]] = [(None, export.rows)]
     if group_by:
         names = sorted({row.get(group_by) or "(blank)" for row in export.rows})
@@ -166,36 +172,37 @@ def _one(
     basis: str,
     holidays: frozenset[date],
 ) -> SegmentStats:
-    optional = [
-        name
-        for name in (segment.start, segment.end)
-        if name != EXPORT_DATE and name not in export.profile.required
-    ]
+    # Which invoices a stretch applies to: open_age covers open invoices; a stretch that ends
+    # at payment covers paid ones where a file may hold open invoices (the vendor profile).
+    paid_only = segment.end == "paid_date" and "paid_date" not in export.profile.required
     values: list[int] = []
+    no_date = 0
     excluded = 0
     for row in rows:
-        if segment.open_only:
-            if row.get("paid_date"):
-                continue
-        elif any(not row.get(name) for name in optional):
+        paid = bool(row.get("paid_date"))
+        if (segment.open_only and paid) or (paid_only and not paid):
+            continue
+        if row.line in bad_lines:
+            excluded += 1
             continue
         start = parse_date(row.get(segment.start))
         if segment.end == EXPORT_DATE:
             end = export.export_date
         else:
             end = parse_date(row.get(segment.end))
-        if row.line in bad_lines or start is None or end is None:
-            excluded += 1
+        if start is None or end is None:
+            no_date += 1
             continue
         values.append(days_between(start, end, basis, holidays))
     if not values:
-        return SegmentStats(segment, group, basis, 0, excluded, None, None, None)
+        return SegmentStats(segment, group, basis, 0, no_date, excluded, None, None, None)
     within = sum(1 for value in values if value <= 30) / len(values)
     return SegmentStats(
         segment,
         group,
         basis,
         len(values),
+        no_date,
         excluded,
         float(statistics.median(values)),
         percentile(values, 0.9),
