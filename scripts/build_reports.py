@@ -8,12 +8,14 @@ from __future__ import annotations
 
 import json
 import sys
+from datetime import date
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
 from invoice_clock import report  # noqa: E402
+from invoice_clock.aging import aging, aging_csv, aging_markdown  # noqa: E402
 from invoice_clock.check import check  # noqa: E402
 from invoice_clock.contract import read_export  # noqa: E402
 from invoice_clock.measure import measure  # noqa: E402
@@ -31,6 +33,8 @@ def render_all() -> dict[str, str]:
     city = check(read_export(EXAMPLES / "model-city-2024h1.csv"))
     vendor = check(read_export(EXAMPLES / "vendor-view.csv"))
     offers = read_offer_file(EXAMPLES / "carrier-offers.csv")
+    pass_through = check(read_export(EXAMPLES / "pass-through-la-synthetic.csv"))
+    snapshot = aging(pass_through, date(2026, 3, 4))
     return {
         "check-model-city.md": report.check_markdown(city),
         "measure-model-city.md": report.measure_markdown(measure(city), city, "calendar"),
@@ -46,6 +50,13 @@ def render_all() -> dict[str, str]:
             offers.offers, "carrier-offers.csv", REFERENCE_RATE, offers.notes
         ),
         "check-vendor-view.json": json.dumps(report.check_json(vendor), indent=2) + "\n",
+        "check-pass-through-la.md": report.check_markdown(pass_through),
+        "measure-pass-through-la.md": report.measure_markdown(
+            measure(pass_through), pass_through, "calendar"
+        ),
+        "aging-pass-through-la.md": aging_markdown(snapshot),
+        "aging-pass-through-la.csv": aging_csv(snapshot),
+        "aging-contracts-pass-through-la.csv": aging_csv(snapshot, summary=True),
     }
 
 

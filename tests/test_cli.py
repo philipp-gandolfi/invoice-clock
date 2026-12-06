@@ -206,3 +206,62 @@ def test_shares_never_round_a_gap_away() -> None:
         "0%",
         "39%",
     )
+
+
+LA = ROOT / "examples" / "pass-through-la-synthetic.csv"
+OFFERS = ROOT / "examples" / "carrier-offers.csv"
+
+
+def _alias(source: Path, kind: str, folder: Path) -> Path:
+    import os
+
+    if kind == "same":
+        return source
+    target = folder / f"{kind}.out"
+    if kind == "symlink":
+        target.symlink_to(source)
+    else:
+        os.link(source, target)
+    return target
+
+
+@pytest.mark.parametrize("kind", ["same", "symlink", "hardlink"])
+@pytest.mark.parametrize(
+    "command",
+    [
+        ["check", "{input}", "--report", "{output}"],
+        ["check", "{input}", "--json", "{output}"],
+        ["measure", "{input}", "--report", "{output}"],
+        ["measure", "{input}", "--json", "{output}"],
+        ["aging", "{input}", "--as-of", "2026-03-04", "--report", "{output}"],
+        ["aging", "{input}", "--as-of", "2026-03-04", "--csv", "{output}"],
+        ["aging", "{input}", "--as-of", "2026-03-04", "--summary-csv", "{output}"],
+    ],
+)
+def test_no_output_overwrites_the_input(tmp_path: Path, kind: str, command: list[str]) -> None:
+    source = tmp_path / "input.csv"
+    source.write_bytes(LA.read_bytes())
+    before = source.read_bytes()
+    output = _alias(source, kind, tmp_path)
+    args = [part.format(input=source, output=output) for part in command]
+    assert main(args) == 2
+    assert source.read_bytes() == before
+
+
+def test_no_output_overwrites_holidays_offers_or_another_output(tmp_path: Path) -> None:
+    holidays = tmp_path / "holidays.txt"
+    holidays.write_text("2024-01-15\n", encoding="utf-8")
+    args = ["measure", str(VENDOR), "--days", "business", "--holidays", str(holidays)]
+    assert main([*args, "--report", str(holidays)]) == 2
+    assert holidays.read_text(encoding="utf-8") == "2024-01-15\n"
+    offers = tmp_path / "offers.csv"
+    offers.write_bytes(OFFERS.read_bytes())
+    assert main(["price", "--offers", str(offers), "--report", str(offers)]) == 2
+    assert offers.read_bytes() == OFFERS.read_bytes()
+    first = tmp_path / "aging.md"
+    first.write_text("", encoding="utf-8")
+    second = _alias(first, "hardlink", tmp_path)
+    aging_args = ["aging", str(LA), "--as-of", "2026-03-04"]
+    assert main([*aging_args, "--report", str(first), "--csv", str(second)]) == 2
+    distinct = ["--report", str(tmp_path / "a.md"), "--csv", str(tmp_path / "a.csv")]
+    assert main([*aging_args, *distinct]) == 0

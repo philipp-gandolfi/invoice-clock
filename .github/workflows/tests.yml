@@ -73,4 +73,17 @@ jobs:
       - uses: philipp-gandolfi/claims-ledger-check@0ffe80b5f62d379288911dc1e909c0dde9c75c56 # v1.0.0
         with:
           ledger: case-studies/chicago-2026/claims-ledger.md
-          reports: "README.md case-studies/chicago-2026/README.md"
+          reports: "case-studies/chicago-2026/README.md"
+      - uses: philipp-gandolfi/claims-ledger-check@0ffe80b5f62d379288911dc1e909c0dde9c75c56 # v1.0.0
+        with:
+          ledger: case-studies/los-angeles-2026/claims-ledger.md
+          reports: >-
+            case-studies/los-angeles-2026/README.md
+            case-studies/los-angeles-2026/data-assessment.md
+            docs/pass-through-mapping.md docs/aging-report-template.md
+      - name: Join both ledgers for the README, which cites Chicago and Los Angeles
+        run: cat case-studies/chicago-2026/claims-ledger.md case-studies/los-angeles-2026/claims-ledger.md > "$RUNNER_TEMP/claims-ledger.md"
+      - uses: philipp-gandolfi/claims-ledger-check@0ffe80b5f62d379288911dc1e909c0dde9c75c56 # v1.0.0
+        with:
+          ledger: ${{ runner.temp }}/claims-ledger.md
+          reports: README.md

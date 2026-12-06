@@ -1,0 +1,18 @@
+# SYNTHETIC MODEL DATA. No real records.
+# profile: pass_through
+# export_date: 2026-03-04
+# Fictional dates illustrate late submissions, open invoices and a provider advance.
+# Designed independently of the audit records. Amounts and dates are fictional.
+record_id,payer_unit,payee_id,payee_size,amount,currency,service_date,invoice_date,received_date,approved_date,finance_received_date,due_date,paid_date,contract_id,funder_id,funding_basis,service_period_end,submitted_date,submission_due_date,funder_invoice_date,funder_paid_date,advance_due_date,advance_date
+SYNTHETIC-LA-001,Intermediary-A,Provider-001,,1000.00,USD,,2026-01-01,2026-01-11,,,,2026-01-23,CONTRACT-A,FUNDER-A,reimbursement,2025-12-31,2026-01-10,2026-01-15,2026-01-12,2026-01-20,,
+SYNTHETIC-LA-002,Intermediary-A,Provider-002,,1000.00,USD,,2026-01-01,2026-01-16,,,,2026-01-28,CONTRACT-A,FUNDER-A,reimbursement,2025-12-31,2026-01-15,2026-01-15,2026-01-17,2026-01-25,,
+SYNTHETIC-LA-003,Intermediary-A,Provider-003,,1000.00,USD,,2026-01-01,2026-01-17,,,,2026-01-29,CONTRACT-A,FUNDER-A,reimbursement,2025-12-31,2026-01-16,2026-01-15,2026-01-18,2026-01-26,,
+SYNTHETIC-LA-004,Intermediary-A,Provider-004,,1000.00,USD,,2026-01-01,2026-01-18,,,,2026-01-30,CONTRACT-A,FUNDER-A,reimbursement,2025-12-31,2026-01-17,2026-01-15,2026-01-19,2026-01-27,,
+SYNTHETIC-LA-005,Intermediary-A,Provider-005,,1000.00,USD,,2026-01-01,2026-01-19,,,,2026-02-20,CONTRACT-A,FUNDER-A,advance,2025-12-31,2026-01-18,2026-01-15,2025-12-15,2025-12-20,2025-12-25,2026-01-20
+SYNTHETIC-LA-006,Intermediary-A,Provider-006,,1000.00,USD,,2026-01-01,2026-01-20,,,,,CONTRACT-A,FUNDER-A,reimbursement,2025-12-31,2026-01-19,2026-01-15,2026-01-21,,,
+SYNTHETIC-LA-007,Intermediary-A,Provider-007,,1000.00,USD,,2026-01-01,2026-01-22,,,,,CONTRACT-B,FUNDER-A,reimbursement,2025-12-31,2026-01-21,2026-01-15,2026-01-23,,,
+SYNTHETIC-LA-008,Intermediary-A,Provider-008,,1000.00,USD,,2026-01-01,2026-01-26,,,,,CONTRACT-B,FUNDER-A,reimbursement,2025-12-31,2026-01-25,2026-01-15,2026-01-27,,,
+SYNTHETIC-LA-009,Intermediary-A,Provider-009,,1000.00,USD,,2026-01-01,2026-02-01,,,,,CONTRACT-B,FUNDER-A,reimbursement,2025-12-31,2026-01-31,2026-01-15,2026-02-02,,,
+SYNTHETIC-LA-010,Intermediary-A,Provider-010,,1000.00,USD,,2026-01-01,2026-02-03,,,,,CONTRACT-B,FUNDER-A,reimbursement,2025-12-31,2026-02-02,2026-01-15,2026-02-04,,,
+SYNTHETIC-LA-011,Intermediary-A,Provider-011,,1000.00,USD,,2026-01-01,2026-02-16,,,,,CONTRACT-B,FUNDER-A,reimbursement,2025-12-31,2026-02-15,2026-01-15,2026-02-17,,,
+SYNTHETIC-LA-012,Intermediary-A,Provider-012,,1000.00,USD,,2026-01-01,2026-02-21,,,,,CONTRACT-B,FUNDER-A,reimbursement,2025-12-31,2026-02-20,2026-01-15,2026-02-22,,,

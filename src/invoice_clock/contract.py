@@ -13,7 +13,8 @@ from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
 
-CONTRACT_VERSION = "0.1"
+CONTRACT_VERSION = "0.2"
+PASS_THROUGH = "pass_through"
 
 #: Every date the contract knows, in the order a payment moves through them.
 DATE_FIELDS: tuple[str, ...] = (
@@ -41,12 +42,33 @@ FIELDS: tuple[str, ...] = (
     "amount",
     "currency",
     *DATE_FIELDS,
+    "contract_id",
+    "funder_id",
+    "funding_basis",
+    "service_period_end",
+    "submitted_date",
+    "submission_due_date",
+    "funder_invoice_date",
+    "funder_paid_date",
+    "advance_due_date",
+    "advance_date",
 )
+PASS_THROUGH_DATES = (
+    "service_period_end",
+    "submitted_date",
+    "submission_due_date",
+    "funder_invoice_date",
+    "funder_paid_date",
+    "advance_due_date",
+    "advance_date",
+)
+PASS_THROUGH_CHAIN = ("invoice_date", "submitted_date", *CHAIN[1:])
+FUNDING_BASES = ("reimbursement", "advance")
 PAYEE_SIZES: tuple[str, ...] = ("small", "mwdbe", "other")
 META_KEYS: tuple[str, ...] = ("profile", "export_date", "window")
 #: What each metadata key needs when it is written without a value.
 META_NEEDS: dict[str, str] = {
-    "profile": "needs payer or vendor",
+    "profile": "needs payer or vendor, or pass_through",
     "export_date": "needs a date in YYYY-MM-DD format",
     "window": "needs two dates in YYYY-MM-DD format, written START..END",
 }
@@ -91,6 +113,12 @@ PROFILES: dict[str, Profile] = {
         description="A vendor's own list of invoices, paid and open.",
     ),
 }
+PROFILES[PASS_THROUGH] = Profile(
+    name=PASS_THROUGH,
+    required=(*PROFILES["vendor"].required, "contract_id"),
+    anchor="invoice_date",
+    description="An intermediary's invoice ledger or a funder's cash-request ledger.",
+)
 
 
 class ContractError(ValueError):

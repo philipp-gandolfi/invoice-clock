@@ -10,9 +10,11 @@ from datetime import date
 from pathlib import Path
 
 from invoice_clock import __version__, report
-from invoice_clock.check import RULES, check
+from invoice_clock.aging import START_FIELDS, aging, aging_csv, aging_markdown
+from invoice_clock.check import ALL_RULES, check
 from invoice_clock.contract import (
     CHAIN,
+    CONTRACT_VERSION,
     FIELDS,
     PROFILES,
     ContractError,
@@ -92,6 +94,14 @@ def build_parser() -> argparse.ArgumentParser:
         "--by", choices=("payer_unit", "payee_size"), help="also measure each group"
     )
 
+    ager = sub.add_parser("aging", help="open invoices as of a dated cutoff, by contract")
+    _file_options(ager)
+    ager.add_argument("--as-of", type=_iso, required=True, help="close-of-day snapshot date")
+    ager.add_argument("--by", choices=("contract",), default="contract")
+    ager.add_argument("--start-field", choices=START_FIELDS, default="submitted_date")
+    ager.add_argument("--csv", type=Path, help="invoice details in CSV")
+    ager.add_argument("--summary-csv", type=Path, help="contract and currency totals in CSV")
+
     pricer = sub.add_parser("price", help="what waiting costs, and what paying for speed costs")
     what = pricer.add_mutually_exclusive_group(required=True)
     what.add_argument("--fee", type=_percent, help="fee in percent, for example 3 or 3%%")
@@ -109,14 +119,41 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+INPUT_OPTIONS = ("file", "holidays", "offers")
+OUTPUT_OPTIONS = ("report", "json", "csv", "summary_csv")
+
+
+def same_file(first: Path, second: Path) -> bool:
+    """True when two paths name one file: the same path, a symlink or a hard link."""
+    try:
+        if first.resolve() == second.resolve():
+            return True
+        return first.exists() and second.exists() and first.samefile(second)
+    except OSError:
+        return False
+
+
+def guard_outputs(args: argparse.Namespace) -> None:
+    """Refuse, before anything is written, an output that names an input or another output."""
+    inputs = [path for name in INPUT_OPTIONS if (path := getattr(args, name, None))]
+    outputs = [path for name in OUTPUT_OPTIONS if (path := getattr(args, name, None))]
+    for index, output in enumerate(outputs):
+        clashes = [*inputs, *outputs[index + 1 :]]
+        if any(same_file(output, other) for other in clashes):
+            raise ValueError("output paths must be distinct and different from every input file")
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     try:
+        guard_outputs(args)
         if args.command == "check":
             return _check(args)
         if args.command == "measure":
             return _measure(args)
+        if args.command == "aging":
+            return _aging(args)
         if args.command == "price":
             return _price(parser, args)
         return _contract()
@@ -195,13 +232,29 @@ def _price(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
     return 0
 
 
+def _aging(args: argparse.Namespace) -> int:
+    if args.json:
+        raise ValueError("aging supports --report, --csv and --summary-csv")
+    result = check(_read(args))
+    snapshot = aging(result, args.as_of, args.start_field)
+    markdown = aging_markdown(snapshot)
+    print(markdown, end="")
+    if args.report:
+        args.report.write_text(markdown, encoding="utf-8")
+    if args.csv:
+        args.csv.write_text(aging_csv(snapshot), encoding="utf-8")
+    if args.summary_csv:
+        args.summary_csv.write_text(aging_csv(snapshot, summary=True), encoding="utf-8")
+    return 0 if result.passed else 1
+
+
 def _contract() -> int:
-    print("invoice-clock data contract 0.1")
+    print(f"invoice-clock data contract {CONTRACT_VERSION}")
     print("fields: " + ", ".join(FIELDS))
     print("dates never run backwards: " + " <= ".join(CHAIN))
     for profile in PROFILES.values():
         print(f"profile {profile.name}: {profile.description}")
         print(f"  required: {', '.join(profile.required)}; window anchor: {profile.anchor}")
-    for rule, (severity, meaning) in RULES.items():
+    for rule, (severity, meaning) in ALL_RULES.items():
         print(f"{rule} {severity:<7} {meaning}")
     return 0

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from invoice_clock.check import RULES, SEVERITIES, CheckResult, Finding
+from invoice_clock.check import ALL_RULES, SEVERITIES, CheckResult, Finding
 from invoice_clock.measure import SegmentStats
 from invoice_clock.price import Offer, OfferCost, WaitCost
 
@@ -132,7 +132,7 @@ def check_markdown(result: CheckResult) -> str:
     lines += ["## Rules", ""]
     lines += ["| Rule | Severity | Meaning | Findings |", "|---|---|---|---:|"]
     for rule, count in result.by_rule().items():
-        severity, meaning = RULES[rule]
+        severity, meaning = ALL_RULES[rule]
         lines.append(f"| {rule} | {severity} | {meaning} | {number(count)} |")
     serious = [finding for finding in result.findings if finding.severity != "info"]
     notices = [finding for finding in result.findings if finding.severity == "info"]
@@ -197,6 +197,11 @@ MEASURE_NOTE = (
     "Each number measures one stretch of the clock. A short stretch in finance and a long wait "
     "for the vendor can both be true in the same export, so read every number with its stretch."
 )
+PASS_THROUGH_NOTE = (
+    "Each number measures the named interval and its stated population. "
+    "Reimbursement-specific stretches cover explicitly linked reimbursement rows. "
+    "Some intervals overlap. Signed lateness is negative for an event before its deadline."
+)
 COLUMNS_NOTE = (
     "n counts the rows measured, no date the rows without an error that lack a date the "
     "stretch needs, and left out the rows set aside above. Medians, percentiles and the "
@@ -206,7 +211,7 @@ COLUMNS_NOTE = (
 
 def _open_note(result: CheckResult) -> str | None:
     export = result.export
-    if export.profile.name == "vendor" and export.export_date is None:
+    if export.profile.name in ("vendor", "pass_through") and export.export_date is None:
         return "open_age: the file has no export date, so open invoices are not aged."
     return None
 
@@ -237,7 +242,7 @@ def measure_text(stats: list[SegmentStats], result: CheckResult, basis: str) -> 
             )
     if _open_note(result):
         lines.append(str(_open_note(result)))
-    lines.append(MEASURE_NOTE)
+    lines.append(PASS_THROUGH_NOTE if export.profile.name == "pass_through" else MEASURE_NOTE)
     return "\n".join(lines)
 
 
@@ -271,7 +276,8 @@ def measure_markdown(stats: list[SegmentStats], result: CheckResult, basis: str)
             )
     if _open_note(result):
         lines += ["", str(_open_note(result))]
-    lines += ["", MEASURE_NOTE]
+    note = PASS_THROUGH_NOTE if result.export.profile.name == "pass_through" else MEASURE_NOTE
+    lines += ["", note]
     return "\n".join(lines) + "\n"
 
 
