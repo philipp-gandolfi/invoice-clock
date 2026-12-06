@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Repository: release workflow with SBOM, signed build provenance and an approval step; OpenSSF Scorecard; dependency review; weekly link check; every action pinned to a commit SHA and kept current by Dependabot; owner review through CODEOWNERS; pull request template; issue form for corrections to a fact, date or source.
+
 ## 0.1.0 (2026-12-04)
 
 First public version.

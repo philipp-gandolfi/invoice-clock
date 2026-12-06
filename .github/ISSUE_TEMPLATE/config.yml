@@ -1,5 +1,8 @@
 blank_issues_enabled: true
 contact_links:
-  - name: Private question or security report
+  - name: Report a security problem privately
+    url: https://github.com/philipp-gandolfi/invoice-clock/security/advisories/new
+    about: Please do not open a public issue for a security problem.
+  - name: Private question
     url: mailto:philipp.gandolfi@gmail.com
     about: Write by email if your question involves data you cannot share publicly.
