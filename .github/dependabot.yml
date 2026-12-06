@@ -1,0 +1,30 @@
+# Keeps the pinned GitHub Actions and the Python test tools current.
+# Pull requests arrive on Monday mornings, grouped into one per ecosystem.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Zurich
+    groups:
+      github-actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: ci
+    labels: [dependencies]
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Zurich
+    groups:
+      python:
+        patterns: ["*"]
+    commit-message:
+      prefix: deps
+    labels: [dependencies]
