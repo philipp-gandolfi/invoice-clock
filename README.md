@@ -4,7 +4,7 @@
 
 **Every invoice has a clock. invoice-clock checks the dates behind a payment export line by line, measures each stretch from invoice to payment with a label that says what it measures, and prices every day of waiting.**
 
-Status: `alpha` · Apache 2.0 · Python 3.11 or later, standard library only · [Calculator in your browser](https://philipp-gandolfi.github.io/invoice-clock/) · Case studies: [What waiting costs Chicago](case-studies/chicago-2026/), [Who waits in Los Angeles](case-studies/los-angeles-2026/)
+Status: `alpha` · Apache 2.0 · Python 3.11 or later, standard library only · [Calculator in your browser](https://philipp-gandolfi.github.io/invoice-clock/) · Case studies: [What waiting costs Chicago](case-studies/chicago-2026/), [Who waits in Los Angeles](case-studies/los-angeles-2026/), [The 31st day in Houston](case-studies/houston-2026/)
 
 ## Try it in five minutes
 
@@ -91,6 +91,23 @@ The demonstration is SYNTHETIC. The [monthly report template](docs/aging-report-
 
 Aging counts calendar days from `submitted_date` to the close-of-day cutoff by default. It includes all input history and reports rows omitted for input errors, missing starts, future starts or settlement by cutoff. It requires an export date on or after the cutoff. `--start-field` can select invoice issue, confirmed completeness, or funding-request issue instead. `--csv` writes invoice details and `--summary-csv` writes contract/currency summaries. A 30+ review flag and a separate over-30 flag identify their exact boundaries. Explanation cells remain empty for documented staff input. Partial payments require balance reconciliation before face values can represent payables. [LA-011]
 
+## Texas: the statutory clock
+
+Texas law gives the clock a price. A payment by a state agency, city or county is generally overdue on the 31st day after the latest of three dates: the goods arrive, the service is completed, the invoice is received [TX-001]. Interest then runs until the payment is mailed or sent, at a rate fixed for each state fiscal year [TX-002] [TX-004]. The profile `texas` computes that day for every invoice, flags the invoices paid or still open after it, and prices each day with the rate of the fiscal year in which the payment became overdue. The [Houston case study](case-studies/houston-2026/) shows what that answers for the City of Houston and Harris County.
+
+```sh
+invoice-clock check examples/texas-model-county-synthetic.csv          # exit status 1: four defects
+invoice-clock measure examples/texas-model-county-synthetic.csv        # the statutory stretch and the rest
+invoice-clock price --interest examples/texas-model-county-synthetic.csv --report interest.md --csv interest.csv
+invoice-clock calendar examples/public/harris-county-payment-calendar-2027.csv
+```
+
+If you only want to look: [check](examples/reports/check-texas-model-county.md) · [measure](examples/reports/measure-texas-model-county.md) · [interest](examples/reports/interest-texas-model-county.md) · [2027 calendar](examples/reports/calendar-harris-county-2027.md).
+
+The model county is SYNTHETIC. The calendar is a public extract: the 21 payment runs of Harris County's published 2027 schedule [TX-010]. `calendar` reads any such schedule and shows the receipt days whose earliest scheduled payment already falls on or after day 31, before anyone has reviewed the invoice. On the published 2027 schedule, an invoice received on July 24 meets its next run on Sept. 16, with electronic settlement four days later [TX-011] [TX-012].
+
+`texas` needs the vendor-profile fields and `received_date`, the day the paying entity received the invoice that starts the clock. It adds `goods_received_date`, `service_completed_date`, `dispute_notice_date` and `interest_paid`. Rules `IC-020` to `IC-028` apply to this profile. A row with a dispute notice is reported but left out of the interest total, because the law makes that interest depend on how the dispute ends [TX-003]. `--overdue-day 46` applies the longer period for a governing body that meets once a month or less, and `--rates FILE` adds a fiscal year the built-in table does not have yet. The [field mapping](docs/texas-mapping.md) translates the statute, the City of Houston's payment procedure and Harris County's vendor guidance into the fields [TX-001] [TX-009] [TX-013].
+
 ## The data contract
 
 One row per invoice, ISO dates (`YYYY-MM-DD`), in CSV. The full contract is [contract/invoice-clock.contract.yaml](contract/invoice-clock.contract.yaml), with a [JSON Schema](contract/invoice-clock.schema.json) for single records and a [mapping](docs/mapping.md) to the four dates of Chicago's financial system.
@@ -129,6 +146,15 @@ Optional comment lines before the header carry the file's metadata: `# profile: 
 | `IC-013` | error | A provider advance follows settlement or conflicts with reimbursement |
 | `IC-014` | info | Provider submission is after its scheduled due date |
 | `IC-015` | info | Provider advance is after its scheduled due date |
+| `IC-020` | error | The dispute notice predates the invoice receipt |
+| `IC-021` | warning | Payment predates the recorded goods receipt or service completion |
+| `IC-022` | info | No goods receipt or service completion is recorded; the clock starts at invoice receipt |
+| `IC-023` | info | Paid after the statutory period |
+| `IC-024` | info | Open past the statutory period on the export date |
+| `IC-025` | info | A dispute notice is recorded; interest depends on how the dispute is resolved |
+| `IC-026` | info | The dispute notice came more than 21 days after invoice receipt |
+| `IC-027` | warning | No interest rate is on file for the fiscal year in which the payment became overdue |
+| `IC-028` | info | Recorded interest differs from the computed statutory interest |
 
 Without an export date or a reporting window in the file, `IC-003` or `IC-004` cannot run, and `check` says so. `IC-007` marks every row that shares a record ID, and `measure` leaves all of them out, so the order of the rows cannot change a number. A row whose anchor date (`paid_date` for a payer, `invoice_date` for a vendor) lies outside the reporting window is flagged by `IC-004` and left out of `measure`. The CSV is read strictly: a quotation mark that is never closed stops the run with the line where the record starts, instead of swallowing the rows after it.
 
@@ -140,6 +166,8 @@ Without an export date or a reporting window in the file, `IC-003` or `IC-004` c
 | `invoice-clock measure FILE` | Median, 90th percentile and share within 30 days for each stretch. `--days business` counts weekdays, `--holidays FILE` leaves out holidays, `--by payer_unit` measures each unit. Each stretch reports the rows it measured (n), the rows that lack a date it needs (no date) and the rows left out for an error or an anchor date outside the window. |
 | `invoice-clock price --fee 3 --days-earlier 33` | Yearly cost of an early-payment fee; `--terms "2/10 net 30"` reads discount terms; `--offers FILE` compares several offers; `--rate` shows a reference rate for comparison. |
 | `invoice-clock price --amount 100000 --days 90 --rate 4.05` | What an amount could have earned while it waited. |
+| `invoice-clock price --interest FILE` | Texas: statutory interest per invoice and in total, with the rate and its source. `--as-of` ages open invoices to a day, `--overdue-day 46` and `--rates FILE` as above, `--report` and `--csv` write the invoices. |
+| `invoice-clock calendar FILE` | The wait a payment calendar sets by itself: for each gap between two runs, the longest wait and the receipt days paid on or after day 31. `--payment-column court_date` counts to the run date instead of settlement. |
 | `invoice-clock aging FILE --as-of YYYY-MM-DD --by contract` | Contract and invoice ages, Markdown and CSV, blank explanations, and omission counts. Exit 1 for validation errors and 2 for unreadable input or invalid options. |
 | `invoice-clock contract` | The contract in short. |
 
@@ -153,6 +181,7 @@ The [calculator](https://philipp-gandolfi.github.io/invoice-clock/) runs the `pr
 - Public payment data rarely carries the dates this needs. Chicago's public Payments dataset, for one, has a check date but no invoice or receipt date [CHI-015].
 - Business days count weekdays and optional holidays you supply, not any official calendar.
 - The interest figures are illustrations, not legal or financial advice. Chicago exempted itself from the Illinois prompt-payment act in 1987 [CHI-008].
+- The `texas` profile reads Government Code chapter 2251 for measurement only. It does not decide whether a dispute is bona fide, whether an exception applies or whether interest is owed; partial payments, early-payment discounts and subcontractor payments are outside it [TX-001] [TX-003].
 - The 4.05% reference rate in the examples is the October 2026 three-month Treasury bill rate on a discount basis (FRED series TB3MS). It is shown for comparison only; the yearly cost of a fee is computed on the amount paid out, so the two rates are not on the same basis.
 
 ## How it was built
@@ -168,6 +197,8 @@ Apache 2.0, see [LICENSE](LICENSE) and [NOTICE](NOTICE). Contributions are welco
 Independent open-source project. Not affiliated with or endorsed by the City of Chicago, its Office of Inspector General, or Cook County.
 
 Independent open-source project. Not affiliated with or endorsed by the City of Los Angeles, the County of Los Angeles, the Los Angeles Homeless Services Authority or any of their departments.
+
+Independent open-source project. Not affiliated with or endorsed by the State of Texas, Harris County, the City of Houston or any of their offices.
 
 ## Contact
 

@@ -95,6 +95,26 @@ fields:
     type: date
     meaning: Actual advance disbursement to the provider, with a documented allocation to this invoice. May precede invoice_date.
 
+  goods_received_date:
+    type: date
+    meaning: >-
+      texas: When the paying entity received the goods under the contract (Government Code
+      § 2251.021(a)(1)). One of the three events that can start the statutory clock.
+  service_completed_date:
+    type: date
+    meaning: >-
+      texas: When the performance of the service under the contract was completed (§ 2251.021(a)(2)).
+  dispute_notice_date:
+    type: date
+    meaning: >-
+      texas: When the paying entity notified the vendor of an error or a disputed amount in the
+      invoice (§ 2251.042(a)). Blank when no notice was sent.
+  interest_paid:
+    type: decimal
+    meaning: >-
+      texas: Late-payment interest the payer recorded for this invoice, zero or more, with a
+      dot for decimals. Blank means not recorded; 0.00 means none was paid.
+
 # These dates never run backwards. A missing optional date is skipped.
 chain: [invoice_date, received_date, approved_date, finance_received_date, paid_date]
 
@@ -118,6 +138,15 @@ profiles:
       are allocations and must never be summed as funding-request face values.
     anchor: invoice_date
     required: [record_id, payer_unit, payee_id, amount, currency, invoice_date, contract_id]
+
+  texas:
+    meaning: >-
+      A Texas payer's invoice ledger, one invoice per row, paid and open. received_date is the
+      day the paying entity received the invoice that starts the statutory clock: for an
+      invoice returned as defective, the day the corrected invoice arrived. paid_date is the
+      day the payment was mailed or electronically transmitted.
+    anchor: paid_date
+    required: [record_id, payer_unit, payee_id, amount, currency, invoice_date, received_date]
 
 rules:
   IC-001:
@@ -202,4 +231,62 @@ extension_rules:
     severity: info
   IC-015:
     title: Provider advance is after its scheduled due date
+    severity: info
+
+texas:
+  reading: >-
+    A reading of Texas Government Code chapter 2251 for measurement, not legal advice. A payment
+    is overdue on the 31st day after the latest of goods received, service completed and
+    invoice received (§ 2251.021(a)), or on the 46th day for a political subdivision whose
+    governing body meets once a month or less (§ 2251.021(b), option --overdue-day 46). Interest
+    accrues from the overdue day until the payment is mailed or electronically transmitted, at
+    the rate in effect on September 1 of the fiscal year in which the payment became overdue:
+    one percentage point above the prime rate of the first weekday of July before (§ 2251.025).
+  clock: >-
+    clock start = the latest present date of goods_received_date, service_completed_date and
+    received_date. Last on-time day = clock start + 30 days (+ 45 with --overdue-day 46).
+    Days late = paid_date (or the export date for an open invoice) - last on-time day, when
+    positive.
+  interest: >-
+    Simple interest on the invoice amount: amount x rate x days late / 365, rounded half up to
+    the cent, at the rate of the state fiscal year (September 1 to August 31, named for the
+    year in which it ends) that contains the overdue day. Built-in rates: fiscal 2024 9.25%,
+    2025 9.50%, 2026 8.50%, 2027 7.75%, as published by the Texas Comptroller; --rates FILE
+    adds or replaces years.
+  disputes: >-
+    A row with dispute_notice_date is reported (IC-025) and kept out of the interest total,
+    because § 2251.042 makes interest depend on how the dispute is resolved.
+  scope: >-
+    Rules IC-020 through IC-028 apply only to texas; IC-029 stays free. IC-001 through IC-008
+    keep their meanings. Partial payments (§ 2251.029), early-payment discounts (§ 2251.030),
+    subcontractor payments (§ 2251.022) and contracts executed before September 1, 1987 are
+    outside the profile.
+
+texas_rules:
+  IC-020:
+    title: The dispute notice predates the invoice receipt
+    severity: error
+  IC-021:
+    title: Payment predates the recorded goods receipt or service completion
+    severity: warning
+  IC-022:
+    title: No goods receipt or service completion is recorded; the clock starts at invoice receipt
+    severity: info
+  IC-023:
+    title: Paid after the statutory period
+    severity: info
+  IC-024:
+    title: Open past the statutory period on the export date
+    severity: info
+  IC-025:
+    title: A dispute notice is recorded; interest depends on how the dispute is resolved
+    severity: info
+  IC-026:
+    title: The dispute notice came more than 21 days after invoice receipt
+    severity: info
+  IC-027:
+    title: No interest rate is on file for the fiscal year in which the payment became overdue
+    severity: warning
+  IC-028:
+    title: Recorded interest differs from the computed statutory interest
     severity: info

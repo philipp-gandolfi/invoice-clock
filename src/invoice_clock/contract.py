@@ -15,6 +15,7 @@ from pathlib import Path
 
 CONTRACT_VERSION = "0.2"
 PASS_THROUGH = "pass_through"
+TEXAS = "texas"
 
 #: Every date the contract knows, in the order a payment moves through them.
 DATE_FIELDS: tuple[str, ...] = (
@@ -52,6 +53,10 @@ FIELDS: tuple[str, ...] = (
     "funder_paid_date",
     "advance_due_date",
     "advance_date",
+    "goods_received_date",
+    "service_completed_date",
+    "dispute_notice_date",
+    "interest_paid",
 )
 PASS_THROUGH_DATES = (
     "service_period_end",
@@ -63,12 +68,15 @@ PASS_THROUGH_DATES = (
     "advance_date",
 )
 PASS_THROUGH_CHAIN = ("invoice_date", "submitted_date", *CHAIN[1:])
+#: Dates the texas profile adds: the two events that can start the statutory clock besides
+#: invoice receipt, and the notice of an error or dispute (Gov't Code §§ 2251.021, 2251.042).
+TEXAS_DATES = ("goods_received_date", "service_completed_date", "dispute_notice_date")
 FUNDING_BASES = ("reimbursement", "advance")
 PAYEE_SIZES: tuple[str, ...] = ("small", "mwdbe", "other")
 META_KEYS: tuple[str, ...] = ("profile", "export_date", "window")
 #: What each metadata key needs when it is written without a value.
 META_NEEDS: dict[str, str] = {
-    "profile": "needs payer or vendor, or pass_through",
+    "profile": "needs payer, vendor, pass_through or texas",
     "export_date": "needs a date in YYYY-MM-DD format",
     "window": "needs two dates in YYYY-MM-DD format, written START..END",
 }
@@ -118,6 +126,14 @@ PROFILES[PASS_THROUGH] = Profile(
     required=(*PROFILES["vendor"].required, "contract_id"),
     anchor="invoice_date",
     description="An intermediary's invoice ledger or a funder's cash-request ledger.",
+)
+PROFILES[TEXAS] = Profile(
+    name=TEXAS,
+    required=(*PROFILES["vendor"].required, "received_date"),
+    anchor="paid_date",
+    description=(
+        "A Texas payer's invoice ledger, paid and open, timed under Government Code chapter 2251."
+    ),
 )
 
 

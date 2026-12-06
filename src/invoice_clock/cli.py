@@ -1,4 +1,4 @@
-"""Command line: invoice-clock check | measure | price | contract."""
+"""Command line: invoice-clock check | measure | aging | price | calendar | contract."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from collections.abc import Sequence
 from datetime import date
 from pathlib import Path
 
-from invoice_clock import __version__, report
+from invoice_clock import __version__, report, texas
 from invoice_clock.aging import START_FIELDS, aging, aging_csv, aging_markdown
 from invoice_clock.check import ALL_RULES, check
 from invoice_clock.contract import (
@@ -22,6 +22,7 @@ from invoice_clock.contract import (
     parse_date,
     read_export,
 )
+from invoice_clock.interest import statutory_interest
 from invoice_clock.measure import measure
 from invoice_clock.price import (
     cost_of_waiting,
@@ -30,6 +31,7 @@ from invoice_clock.price import (
     read_offer_file,
     terms_cost,
 )
+from invoice_clock.schedule import read_calendar
 
 
 def _iso(text: str) -> date:
@@ -61,6 +63,21 @@ def _file_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--json", type=Path, help="also write the result as JSON to this file")
 
 
+def _texas_options(parser: argparse.ArgumentParser, default: int | None = 31) -> None:
+    parser.add_argument(
+        "--overdue-day",
+        type=int,
+        choices=texas.OVERDUE_DAYS,
+        default=default,
+        help="texas: overdue on day 31, or 46 for a governing body that meets monthly or less",
+    )
+    parser.add_argument(
+        "--rates",
+        type=Path,
+        help="texas: CSV with fiscal_year, rate_percent and source, added to the built-in rates",
+    )
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="invoice-clock",
@@ -83,6 +100,7 @@ def build_parser() -> argparse.ArgumentParser:
         default=20,
         help="IC-005: only units with at least this many rows",
     )
+    _texas_options(checker)
 
     measurer = sub.add_parser("measure", help="days for each stretch of the clock, each labeled")
     _file_options(measurer)
@@ -108,18 +126,40 @@ def build_parser() -> argparse.ArgumentParser:
     what.add_argument("--terms", help="early-payment terms such as '2/10 net 30'")
     what.add_argument("--amount", type=float, help="amount that waits")
     what.add_argument("--offers", type=Path, help="CSV file of offers to compare")
+    what.add_argument(
+        "--interest", type=Path, help="texas export: statutory interest per invoice and in total"
+    )
     pricer.add_argument("--days-earlier", type=float, help="with --fee: days paid earlier")
     pricer.add_argument("--days", type=float, help="with --amount: days of waiting")
     pricer.add_argument(
         "--rate", type=_percent, help="yearly reference rate in percent, shown for comparison"
     )
-    pricer.add_argument("--report", type=Path, help="with --offers: write a Markdown table")
+    pricer.add_argument(
+        "--report", type=Path, help="with --offers or --interest: write a Markdown report"
+    )
+    pricer.add_argument("--csv", type=Path, help="with --interest: late invoices in CSV")
+    pricer.add_argument("--as-of", type=_iso, help="with --interest: age open invoices to this day")
+    _texas_options(pricer, default=None)
+
+    calendar = sub.add_parser(
+        "calendar", help="the wait a published payment calendar sets by itself"
+    )
+    calendar.add_argument("file", type=Path, help="CSV calendar: one payment run per row")
+    calendar.add_argument(
+        "--overdue-day", type=int, choices=texas.OVERDUE_DAYS, default=31, help="31 or 46"
+    )
+    calendar.add_argument(
+        "--cutoff-column", default="cutoff_date", help="last receipt day a run takes"
+    )
+    calendar.add_argument("--payment-column", default="payment_date", help="the day a run pays")
+    calendar.add_argument("--report", type=Path, help="also write a Markdown report")
+    calendar.add_argument("--csv", type=Path, help="also write the gaps between runs in CSV")
 
     sub.add_parser("contract", help="print the data contract in short")
     return parser
 
 
-INPUT_OPTIONS = ("file", "holidays", "offers")
+INPUT_OPTIONS = ("file", "holidays", "offers", "interest", "rates")
 OUTPUT_OPTIONS = ("report", "json", "csv", "summary_csv")
 
 
@@ -156,6 +196,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _aging(args)
         if args.command == "price":
             return _price(parser, args)
+        if args.command == "calendar":
+            return _calendar(args)
         return _contract()
     except (ContractError, ValueError, OSError) as error:
         print(f"invoice-clock: {error}", file=sys.stderr)
@@ -167,9 +209,17 @@ def _read(args: argparse.Namespace) -> Export:
     return read_export(args.file, profile=args.profile, export_date=args.export_date, window=window)
 
 
+def _rates(args: argparse.Namespace) -> dict[int, texas.Rate] | None:
+    return texas.read_rates(args.rates) if args.rates else None
+
+
 def _check(args: argparse.Namespace) -> int:
     result = check(
-        _read(args), misuse_threshold=args.misuse_threshold, misuse_min_rows=args.misuse_min_rows
+        _read(args),
+        misuse_threshold=args.misuse_threshold,
+        misuse_min_rows=args.misuse_min_rows,
+        overdue_day=args.overdue_day,
+        rates=_rates(args),
     )
     print(report.check_text(result))
     if args.report:
@@ -208,6 +258,24 @@ def _measure(args: argparse.Namespace) -> int:
 def _price(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
     if args.rate is not None and args.rate < 0:
         parser.error("--rate must not be negative")
+    if args.interest is None:
+        for name in ("csv", "as_of", "overdue_day", "rates"):
+            if getattr(args, name) is not None:
+                parser.error(f"--{name.replace('_', '-')} works only with --interest")
+    if args.report is not None and args.offers is None and args.interest is None:
+        parser.error("--report works only with --offers or --interest")
+    if args.interest is not None:
+        result = check(
+            read_export(args.interest), overdue_day=args.overdue_day or 31, rates=_rates(args)
+        )
+        priced = statutory_interest(result, args.as_of)
+        print(report.verdict(result))
+        print(report.interest_text(priced))
+        if args.report:
+            args.report.write_text(report.interest_markdown(priced), encoding="utf-8")
+        if args.csv:
+            args.csv.write_text(report.interest_csv(priced), encoding="utf-8")
+        return 0 if result.passed else 1
     if args.fee is not None:
         if args.days_earlier is None:
             parser.error("--fee needs --days-earlier")
@@ -246,6 +314,21 @@ def _aging(args: argparse.Namespace) -> int:
     if args.summary_csv:
         args.summary_csv.write_text(aging_csv(snapshot, summary=True), encoding="utf-8")
     return 0 if result.passed else 1
+
+
+def _calendar(args: argparse.Namespace) -> int:
+    calendar = read_calendar(
+        args.file,
+        cutoff_column=args.cutoff_column,
+        payment_column=args.payment_column,
+        overdue_day=args.overdue_day,
+    )
+    print(report.calendar_text(calendar))
+    if args.report:
+        args.report.write_text(report.calendar_markdown(calendar), encoding="utf-8")
+    if args.csv:
+        args.csv.write_text(report.calendar_csv(calendar), encoding="utf-8")
+    return 0
 
 
 def _contract() -> int:

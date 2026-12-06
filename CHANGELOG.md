@@ -1,9 +1,13 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 (unreleased)
 
-Package and citation version stay at 0.1.0 until the Texas profile (CL04) joins; both ship together as 0.2.0.
+Los Angeles and Texas join Chicago. Contract 0.2 accepts every version 0.1 file.
 
+- Texas: profile `texas` for Government Code chapter 2251, with `goods_received_date`, `service_completed_date`, `dispute_notice_date` and `interest_paid`, a single-record schema and the rules IC-020 to IC-028; IC-029 stays free.
+- Texas: `price --interest FILE` prices every late invoice at the rate of the state fiscal year in which it became overdue, with the rate and its source, and compares it with recorded interest; `--overdue-day 46`, `--rates FILE` and `--as-of` cover the longer period, a new fiscal year and open invoices. `measure` adds the statutory stretch for paid and open invoices.
+- `calendar`: the wait a published payment calendar sets by itself, for each gap between two runs, in Markdown and CSV.
+- Houston case study "The 31st day" with its claims ledger, a field mapping, a SYNTHETIC model county with its reports and a public extract of Harris County's 2027 payment schedule.
 - Los Angeles: profile `pass_through` with its own submission event, a single-record schema and the rules IC-009 to IC-015; IC-016 to IC-019 stay free.
 - Los Angeles: named stretches for provider submission, linked funding, provider advances and settlement.
 - `aging`: contract aging at the close of a chosen day, in Markdown and CSV, with explicit exclusions and review flags.

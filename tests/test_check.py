@@ -210,7 +210,7 @@ def test_the_vendor_profile_accepts_open_invoices() -> None:
         ("# only a comment\n", "no header"),
         ("# export_date:\n" + HEADER + "\n", "line 1: export_date needs a date in YYYY-MM-DD"),
         ("# profile: payer\n# window:  \n" + HEADER + "\n", "line 2: window needs two dates"),
-        ("#profile:\n" + HEADER + "\n", "profile needs payer or vendor"),
+        ("#profile:\n" + HEADER + "\n", "profile needs payer, vendor"),
     ],
 )
 def test_files_that_cannot_be_read_against_the_contract(text: str, message: str) -> None:
