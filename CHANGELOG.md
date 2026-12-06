@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.0 (unreleased)
+## 0.2.0 (2026-12-06)
 
 Los Angeles and Texas join Chicago. Contract 0.2 accepts every version 0.1 file.
 
