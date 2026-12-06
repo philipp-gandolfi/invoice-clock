@@ -17,6 +17,8 @@ updates:
     labels: [dependencies]
   - package-ecosystem: pip
     directory: /
+    # Keep ranges such as "pytest>=8": raise a lower bound only when a fix needs it.
+    versioning-strategy: increase-if-necessary
     schedule:
       interval: weekly
       day: monday
