@@ -152,7 +152,7 @@ def test_the_package_runs_as_a_module() -> None:
         text=True,
         check=True,
     )
-    assert done.stdout.strip() == "invoice-clock 0.1.0"
+    assert done.stdout.strip() == "invoice-clock 0.2.0"
 
 
 def test_measure_by_unit_prints_each_unit(capsys) -> None:

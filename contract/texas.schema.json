@@ -1,0 +1,121 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "invoice-clock texas record, contract 0.2",
+  "$ref": "#/$defs/texasRecord",
+  "$defs": {
+    "isoDate": {
+      "type": "string",
+      "format": "date",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+    },
+    "optionalDate": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/isoDate"
+        },
+        {
+          "type": "string",
+          "maxLength": 0
+        }
+      ]
+    },
+    "vendorRecord": {
+      "type": "object",
+      "required": [
+        "record_id",
+        "payer_unit",
+        "payee_id",
+        "amount",
+        "currency",
+        "invoice_date"
+      ],
+      "properties": {
+        "record_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "One invoice; unique within the file."
+        },
+        "payer_unit": {
+          "type": "string",
+          "minLength": 1
+        },
+        "payee_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "payee_size": {
+          "type": "string",
+          "enum": [
+            "",
+            "small",
+            "mwdbe",
+            "other"
+          ]
+        },
+        "amount": {
+          "type": "string",
+          "pattern": "^(0*[1-9][0-9]*(\\.[0-9]+)?|0+\\.[0-9]*[1-9][0-9]*)$",
+          "description": "Greater than zero, dot for decimals, no thousands separator."
+        },
+        "currency": {
+          "type": "string",
+          "pattern": "^[A-Z]{3}$",
+          "description": "ISO 4217 code such as USD. Only the three-letter format is checked, not the list of codes."
+        },
+        "service_date": {
+          "$ref": "#/$defs/optionalDate"
+        },
+        "invoice_date": {
+          "$ref": "#/$defs/isoDate"
+        },
+        "received_date": {
+          "$ref": "#/$defs/optionalDate"
+        },
+        "approved_date": {
+          "$ref": "#/$defs/optionalDate"
+        },
+        "finance_received_date": {
+          "$ref": "#/$defs/optionalDate"
+        },
+        "due_date": {
+          "$ref": "#/$defs/optionalDate"
+        },
+        "paid_date": {
+          "$ref": "#/$defs/optionalDate"
+        }
+      }
+    },
+    "texasRecord": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/vendorRecord"
+        },
+        {
+          "required": [
+            "received_date"
+          ],
+          "properties": {
+            "received_date": {
+              "$ref": "#/$defs/isoDate",
+              "description": "The day the paying entity received the invoice that starts the statutory clock."
+            },
+            "goods_received_date": {
+              "$ref": "#/$defs/optionalDate"
+            },
+            "service_completed_date": {
+              "$ref": "#/$defs/optionalDate"
+            },
+            "dispute_notice_date": {
+              "$ref": "#/$defs/optionalDate"
+            },
+            "interest_paid": {
+              "type": "string",
+              "pattern": "^([0-9]+(\\.[0-9]+)?)?$",
+              "description": "Recorded late-payment interest, zero or more; blank when not recorded."
+            }
+          }
+        }
+      ]
+    }
+  }
+}

@@ -47,6 +47,15 @@ jobs:
           grep -q "FAIL" check-report.md
       - name: The vendor view passes
         run: invoice-clock check examples/vendor-view.csv
+      - name: The Texas model county fails the check; interest and the calendar run
+        run: |
+          if invoice-clock check examples/texas-model-county-synthetic.csv; then
+            echo "the Texas model county should fail"; exit 1
+          fi
+          invoice-clock price --interest examples/texas-model-county-synthetic.csv \
+            --report interest.md --csv interest.csv || test $? -eq 1
+          grep -q "Paid after the statutory period" interest.md
+          invoice-clock calendar examples/public/harris-county-payment-calendar-2027.csv
 
   calculator:
     name: Calculator
@@ -81,8 +90,17 @@ jobs:
             case-studies/los-angeles-2026/README.md
             case-studies/los-angeles-2026/data-assessment.md
             docs/pass-through-mapping.md docs/aging-report-template.md
-      - name: Join both ledgers for the README, which cites Chicago and Los Angeles
-        run: cat case-studies/chicago-2026/claims-ledger.md case-studies/los-angeles-2026/claims-ledger.md > "$RUNNER_TEMP/claims-ledger.md"
+      - uses: philipp-gandolfi/claims-ledger-check@0ffe80b5f62d379288911dc1e909c0dde9c75c56 # v1.0.0
+        with:
+          ledger: case-studies/houston-2026/claims-ledger.md
+          reports: >-
+            case-studies/houston-2026/README.md
+            docs/texas-mapping.md
+      - name: Join the three ledgers for the README, which cites Chicago, Los Angeles and Texas
+        run: >-
+          cat case-studies/chicago-2026/claims-ledger.md
+          case-studies/los-angeles-2026/claims-ledger.md
+          case-studies/houston-2026/claims-ledger.md > "$RUNNER_TEMP/claims-ledger.md"
       - uses: philipp-gandolfi/claims-ledger-check@0ffe80b5f62d379288911dc1e909c0dde9c75c56 # v1.0.0
         with:
           ledger: ${{ runner.temp }}/claims-ledger.md

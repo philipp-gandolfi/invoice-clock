@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal, InvalidOperation
 
+from invoice_clock import texas
 from invoice_clock.contract import (
     AMOUNT,
     CHAIN,
@@ -18,6 +19,8 @@ from invoice_clock.contract import (
     PASS_THROUGH_CHAIN,
     PASS_THROUGH_DATES,
     PAYEE_SIZES,
+    TEXAS,
+    TEXAS_DATES,
     Export,
     Row,
     parse_date,
@@ -47,7 +50,27 @@ PASS_THROUGH_RULES: dict[str, tuple[str, str]] = {
     "IC-014": ("info", "Provider submission is after its scheduled due date"),
     "IC-015": ("info", "Provider advance is after its scheduled due date"),
 }
-ALL_RULES = RULES | PASS_THROUGH_RULES
+TEXAS_RULES: dict[str, tuple[str, str]] = {
+    "IC-020": ("error", "The dispute notice predates the invoice receipt"),
+    "IC-021": ("warning", "Payment predates the recorded goods receipt or service completion"),
+    "IC-022": (
+        "info",
+        "No goods receipt or service completion is recorded; the clock starts at invoice receipt",
+    ),
+    "IC-023": ("info", "Paid after the statutory period"),
+    "IC-024": ("info", "Open past the statutory period on the export date"),
+    "IC-025": (
+        "info",
+        "A dispute notice is recorded; interest depends on how the dispute is resolved",
+    ),
+    "IC-026": ("info", "The dispute notice came more than 21 days after invoice receipt"),
+    "IC-027": (
+        "warning",
+        "No interest rate is on file for the fiscal year in which the payment became overdue",
+    ),
+    "IC-028": ("info", "Recorded interest differs from the computed statutory interest"),
+}
+ALL_RULES = RULES | PASS_THROUGH_RULES | TEXAS_RULES
 SEVERITIES: tuple[str, ...] = ("error", "warning", "info")
 #: Scheduled due dates may lie in the future.
 FUTURE_EXEMPT = frozenset({"due_date", "submission_due_date", "advance_due_date"})
@@ -86,15 +109,20 @@ class CheckResult:
     skipped: list[str] = field(default_factory=list)
     #: Lines whose anchor date lies outside the reporting window (IC-004).
     outside_window: set[int] = field(default_factory=set)
+    #: The texas profile: overdue day (31 or 46) and the interest rates by fiscal year.
+    overdue_day: int = 31
+    rates: Mapping[int, texas.Rate] = field(default_factory=lambda: dict(texas.RATES))
 
     def count(self, severity: str) -> int:
         return sum(1 for finding in self.findings if finding.severity == severity)
 
     def by_rule(self) -> dict[str, int]:
+        name = self.export.profile.name
         counts = {
             rule: 0
             for rule in ALL_RULES
-            if self.export.profile.name == PASS_THROUGH or rule not in PASS_THROUGH_RULES
+            if (rule not in PASS_THROUGH_RULES or name == PASS_THROUGH)
+            and (rule not in TEXAS_RULES or name == TEXAS)
         }
         for finding in self.findings:
             counts[finding.rule] += 1
@@ -122,8 +150,13 @@ def check(
     misuse_threshold: float = 0.5,
     misuse_min_rows: int = 20,
     lookback_days: int = 730,
+    overdue_day: int = 31,
+    rates: Mapping[int, texas.Rate] | None = None,
 ) -> CheckResult:
     """Apply the export profile's rules to every row."""
+    if overdue_day not in texas.OVERDUE_DAYS:
+        raise ValueError("the overdue day is 31 or 46 (Government Code § 2251.021)")
+    rates = dict(texas.RATES) if rates is None else dict(rates)
     if not 0 < misuse_threshold < 1:
         raise ValueError("the misuse threshold is a share between 0 and 1, such as 0.5")
     if misuse_min_rows < 1:
@@ -138,6 +171,8 @@ def check(
     outside: set[int] = set()
     for row in export.rows:
         findings.extend(_check_row(export, row, repeated, lookback_days))
+        if export.profile.name == TEXAS:
+            findings.extend(_check_texas(export, row, overdue_day, rates))
         if _outside_window(export, row):
             outside.add(row.line)
     findings.extend(
@@ -149,7 +184,7 @@ def check(
         skipped.append("IC-003 (the file has no export date)")
     if export.window is None:
         skipped.append("IC-004 (the file has no reporting window)")
-    return CheckResult(export, findings, skipped, outside)
+    return CheckResult(export, findings, skipped, outside, overdue_day, rates)
 
 
 def _error_lines(findings: list[Finding]) -> set[int]:
@@ -178,7 +213,11 @@ def _check_row(
 
     profile = export.profile
     pass_through = profile.name == PASS_THROUGH
-    date_fields = (*DATE_FIELDS, *PASS_THROUGH_DATES) if pass_through else DATE_FIELDS
+    date_fields = DATE_FIELDS
+    if pass_through:
+        date_fields = (*DATE_FIELDS, *PASS_THROUGH_DATES)
+    elif profile.name == TEXAS:
+        date_fields = (*DATE_FIELDS, *TEXAS_DATES)
     chain = PASS_THROUGH_CHAIN if pass_through else CHAIN
     if not any(value.strip() for value in row.values.values()):
         add("IC-001", "(row)", "all cells empty", "one invoice per row; delete empty rows")
@@ -204,6 +243,14 @@ def _check_row(
     size = row.get("payee_size")
     if size and size not in PAYEE_SIZES:
         add("IC-001", "payee_size", size, "small, mwdbe or other")
+    interest = row.get("interest_paid")
+    if profile.name == TEXAS and interest and texas.parse_money(interest) is None:
+        add(
+            "IC-001",
+            "interest_paid",
+            interest,
+            "an amount of zero or more, with a dot for decimals",
+        )
 
     dates: dict[str, date] = {}
     for name in date_fields:
@@ -361,4 +408,112 @@ def _check_misuse(
                     "confirm whether same-day receipt is expected",
                 )
             )
+    return found
+
+
+def _days(count: int) -> str:
+    return f"{count} day" if count == 1 else f"{count} days"
+
+
+def _check_texas(
+    export: Export, row: Row, overdue_day: int, rates: Mapping[int, texas.Rate]
+) -> list[Finding]:
+    """IC-020 to IC-028: the statutory clock of Government Code chapter 2251, as read here."""
+    found: list[Finding] = []
+    record_id = row.get("record_id")
+
+    def add(rule: str, field: str, value: str, expected: str) -> None:
+        found.append(Finding(rule, row.line, record_id, field, value, expected))
+
+    received = parse_date(row.get("received_date"))
+    paid = parse_date(row.get("paid_date"))
+    notice = parse_date(row.get("dispute_notice_date"))
+    deliveries = {
+        name: day
+        for name in ("goods_received_date", "service_completed_date")
+        if (day := parse_date(row.get(name))) is not None
+    }
+    if notice is not None and received is not None and notice < received:
+        add(
+            "IC-020",
+            "dispute_notice_date",
+            f"{notice} is before received_date {received}",
+            "on or after received_date",
+        )
+    if paid is not None:
+        for name, day in deliveries.items():
+            if paid < day:
+                add(
+                    "IC-021",
+                    "paid_date",
+                    f"{paid} is before {name} {day}",
+                    "payment after delivery or completion, or a note on an advance payment",
+                )
+    if not deliveries:
+        add(
+            "IC-022",
+            "goods_received_date",
+            "",
+            "goods_received_date or service_completed_date when either came after the invoice",
+        )
+    clock = texas.clock(row, overdue_day)
+    if clock is None:
+        return found  # IC-001 already reports the missing or unreadable receipt date
+    if notice is not None:
+        add(
+            "IC-025",
+            "dispute_notice_date",
+            str(notice),
+            "interest follows the resolution of the dispute (§ 2251.042)",
+        )
+        if received is not None and (notice - received).days > texas.DISPUTE_NOTICE_DAYS:
+            add(
+                "IC-026",
+                "dispute_notice_date",
+                f"{_days((notice - received).days)} after received_date {received}",
+                f"within {texas.DISPUTE_NOTICE_DAYS} days (§ 2251.042(a))",
+            )
+    end = paid if paid is not None else export.export_date
+    late = texas.days_late(clock, end) if end is not None else 0
+    started = f"{clock.start_field} {clock.start} starts the clock"
+    if late and notice is None:
+        if paid is not None:
+            add(
+                "IC-023",
+                "paid_date",
+                f"{_days(late)} after the last on-time day {clock.last_on_time}; {started}",
+                f"paid by {clock.last_on_time} (overdue on day {overdue_day}, § 2251.021)",
+            )
+        else:
+            add(
+                "IC-024",
+                "paid_date",
+                f"open {_days(late)} past the last on-time day {clock.last_on_time} on "
+                f"{export.export_date}; {started}",
+                f"paid by {clock.last_on_time} (overdue on day {overdue_day}, § 2251.021)",
+            )
+    rate = texas.rate_for(clock, rates)
+    if late and notice is None and rate is None:
+        year = texas.fiscal_year(clock.overdue)
+        add(
+            "IC-027",
+            "paid_date",
+            f"overdue on {clock.overdue}, fiscal year {year}",
+            f"a rate for fiscal year {year}; add it with --rates FILE",
+        )
+    recorded = texas.parse_money(row.get("interest_paid"))
+    if recorded is None or notice is not None or (late and rate is None):
+        return found
+    amount = texas.parse_money(row.get("amount"))
+    if amount is None:
+        return found  # IC-006 already reports the amount
+    computed = texas.statutory_interest(amount, rate.percent, late) if late and rate else Decimal(0)
+    if abs(recorded - computed) >= texas.CENT:
+        basis = f"{_days(late)} at {rate.percent}%" if late and rate else "paid on time"
+        add(
+            "IC-028",
+            "interest_paid",
+            f"recorded {recorded}, computed {computed:.2f}",
+            f"{computed:.2f}: {basis} on {amount}",
+        )
     return found

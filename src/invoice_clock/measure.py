@@ -8,10 +8,13 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date
 
+from invoice_clock import texas
 from invoice_clock.check import CheckResult
-from invoice_clock.contract import PASS_THROUGH, Export, Row, parse_date
+from invoice_clock.contract import PASS_THROUGH, TEXAS, Export, Row, parse_date
 
 EXPORT_DATE = "export_date"
+#: Not a column: the latest of goods received, service completed and invoice received.
+CLOCK_START = "clock_start"
 
 
 @dataclass(frozen=True)
@@ -32,48 +35,73 @@ SEGMENTS: tuple[Segment, ...] = (
         "invoice_date",
         "received_date",
         "invoice date to complete invoice received",
-        ("payer",),
+        ("payer", TEXAS),
     ),
     Segment(
         "review",
         "received_date",
         "approved_date",
         "received to approved, where approved_date exists",
-        ("payer",),
+        ("payer", TEXAS),
     ),
     Segment(
         "handoff",
         "approved_date",
         "finance_received_date",
         "approved to receipt in finance, where approved_date exists",
-        ("payer",),
+        ("payer", TEXAS),
     ),
     Segment(
-        "finance", "finance_received_date", "paid_date", "receipt in finance to payment", ("payer",)
+        "finance",
+        "finance_received_date",
+        "paid_date",
+        "receipt in finance to payment",
+        ("payer", TEXAS),
     ),
     Segment(
         "department",
         "received_date",
         "finance_received_date",
         "complete invoice received to receipt in finance",
-        ("payer",),
+        ("payer", TEXAS),
     ),
     Segment(
-        "total", "received_date", "paid_date", "complete invoice received to payment", ("payer",)
+        "total",
+        "received_date",
+        "paid_date",
+        "complete invoice received to payment",
+        ("payer", TEXAS),
     ),
     Segment(
         "vendor_wait",
         "invoice_date",
         "paid_date",
         "the vendor's wait: invoice date to payment",
-        ("payer", "vendor", PASS_THROUGH),
+        ("payer", "vendor", PASS_THROUGH, TEXAS),
     ),
     Segment(
         "open_age",
         "invoice_date",
         EXPORT_DATE,
         "open invoices: invoice date to export date",
-        ("vendor", PASS_THROUGH),
+        ("vendor", PASS_THROUGH, TEXAS),
+        open_only=True,
+    ),
+)
+SEGMENTS += (
+    Segment(
+        "statutory",
+        CLOCK_START,
+        "paid_date",
+        "latest of goods received, service completed and invoice received, to payment",
+        (TEXAS,),
+    ),
+    Segment(
+        "statutory_open",
+        CLOCK_START,
+        EXPORT_DATE,
+        "open invoices: the same start, to the export date",
+        (TEXAS,),
         open_only=True,
     ),
 )
@@ -232,7 +260,11 @@ def _one(
         if row.line in bad_lines:
             excluded += 1
             continue
-        start = parse_date(row.get(segment.start))
+        if segment.start == CLOCK_START:
+            started = texas.clock_start(row)
+            start = started[0] if started else None
+        else:
+            start = parse_date(row.get(segment.start))
         if segment.end == EXPORT_DATE:
             end = export.export_date
         else:

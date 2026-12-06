@@ -18,8 +18,10 @@ from invoice_clock import report  # noqa: E402
 from invoice_clock.aging import aging, aging_csv, aging_markdown  # noqa: E402
 from invoice_clock.check import check  # noqa: E402
 from invoice_clock.contract import read_export  # noqa: E402
+from invoice_clock.interest import statutory_interest  # noqa: E402
 from invoice_clock.measure import measure  # noqa: E402
 from invoice_clock.price import read_offer_file  # noqa: E402
+from invoice_clock.schedule import read_calendar  # noqa: E402
 
 EXAMPLES = ROOT / "examples"
 REPORTS = EXAMPLES / "reports"
@@ -35,6 +37,11 @@ def render_all() -> dict[str, str]:
     offers = read_offer_file(EXAMPLES / "carrier-offers.csv")
     pass_through = check(read_export(EXAMPLES / "pass-through-la-synthetic.csv"))
     snapshot = aging(pass_through, date(2026, 3, 4))
+    county = check(read_export(EXAMPLES / "texas-model-county-synthetic.csv"))
+    priced = statutory_interest(county)
+    calendar = EXAMPLES / "public" / "harris-county-payment-calendar-2027.csv"
+    settlement = read_calendar(calendar)
+    court = read_calendar(calendar, payment_column="court_date")
     return {
         "check-model-city.md": report.check_markdown(city),
         "measure-model-city.md": report.measure_markdown(measure(city), city, "calendar"),
@@ -57,6 +64,14 @@ def render_all() -> dict[str, str]:
         "aging-pass-through-la.md": aging_markdown(snapshot),
         "aging-pass-through-la.csv": aging_csv(snapshot),
         "aging-contracts-pass-through-la.csv": aging_csv(snapshot, summary=True),
+        "check-texas-model-county.md": report.check_markdown(county),
+        "measure-texas-model-county.md": report.measure_markdown(
+            measure(county), county, "calendar"
+        ),
+        "interest-texas-model-county.md": report.interest_markdown(priced),
+        "interest-texas-model-county.csv": report.interest_csv(priced),
+        "calendar-harris-county-2027.md": report.calendar_markdown(settlement),
+        "calendar-harris-county-2027-court-dates.md": report.calendar_markdown(court),
     }
 
 
