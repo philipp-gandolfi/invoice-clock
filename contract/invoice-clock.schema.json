@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/philipp-gandolfi/invoice-clock/contract/invoice-clock.schema.json",
   "title": "invoice-clock record, contract version 0.1",
-  "description": "One CSV row read as an object of strings, with spaces around values removed. The top level is the vendor profile; $defs/payerRecord adds the dates a payer's payment export must carry. Dates must be real calendar dates (the pattern alone admits 2024-02-30). Order along the date chain, the export date and the reporting window are checked by invoice-clock check, not by this schema.",
+  "description": "One CSV row read as an object of strings, with spaces around values removed. The top level is the vendor profile; $defs/payerRecord adds the dates a payer's payment export must carry. Dates must be real calendar dates (the pattern alone admits 2024-02-30). Order along the date chain, the export date and the reporting window are checked by invoice-clock check, not by this schema. The pass_through extension is $defs/passThroughRecord. Date ordering is checked in code. Use a format checker for real dates.",
   "$ref": "#/$defs/vendorRecord",
   "$defs": {
     "isoDate": {
@@ -12,38 +12,152 @@
     },
     "optionalDate": {
       "anyOf": [
-        {"$ref": "#/$defs/isoDate"},
-        {"type": "string", "maxLength": 0}
+        {
+          "$ref": "#/$defs/isoDate"
+        },
+        {
+          "type": "string",
+          "maxLength": 0
+        }
       ]
     },
     "vendorRecord": {
       "type": "object",
-      "required": ["record_id", "payer_unit", "payee_id", "amount", "currency", "invoice_date"],
+      "required": [
+        "record_id",
+        "payer_unit",
+        "payee_id",
+        "amount",
+        "currency",
+        "invoice_date"
+      ],
       "properties": {
-        "record_id": {"type": "string", "minLength": 1, "description": "One invoice; unique within the file."},
-        "payer_unit": {"type": "string", "minLength": 1},
-        "payee_id": {"type": "string", "minLength": 1},
-        "payee_size": {"type": "string", "enum": ["", "small", "mwdbe", "other"]},
-        "amount": {"type": "string", "pattern": "^(0*[1-9][0-9]*(\\.[0-9]+)?|0+\\.[0-9]*[1-9][0-9]*)$", "description": "Greater than zero, dot for decimals, no thousands separator."},
-        "currency": {"type": "string", "pattern": "^[A-Z]{3}$", "description": "ISO 4217 code such as USD. Only the three-letter format is checked, not the list of codes."},
-        "service_date": {"$ref": "#/$defs/optionalDate"},
-        "invoice_date": {"$ref": "#/$defs/isoDate"},
-        "received_date": {"$ref": "#/$defs/optionalDate"},
-        "approved_date": {"$ref": "#/$defs/optionalDate"},
-        "finance_received_date": {"$ref": "#/$defs/optionalDate"},
-        "due_date": {"$ref": "#/$defs/optionalDate"},
-        "paid_date": {"$ref": "#/$defs/optionalDate"}
+        "record_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "One invoice; unique within the file."
+        },
+        "payer_unit": {
+          "type": "string",
+          "minLength": 1
+        },
+        "payee_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "payee_size": {
+          "type": "string",
+          "enum": [
+            "",
+            "small",
+            "mwdbe",
+            "other"
+          ]
+        },
+        "amount": {
+          "type": "string",
+          "pattern": "^(0*[1-9][0-9]*(\\.[0-9]+)?|0+\\.[0-9]*[1-9][0-9]*)$",
+          "description": "Greater than zero, dot for decimals, no thousands separator."
+        },
+        "currency": {
+          "type": "string",
+          "pattern": "^[A-Z]{3}$",
+          "description": "ISO 4217 code such as USD. Only the three-letter format is checked, not the list of codes."
+        },
+        "service_date": {
+          "$ref": "#/$defs/optionalDate"
+        },
+        "invoice_date": {
+          "$ref": "#/$defs/isoDate"
+        },
+        "received_date": {
+          "$ref": "#/$defs/optionalDate"
+        },
+        "approved_date": {
+          "$ref": "#/$defs/optionalDate"
+        },
+        "finance_received_date": {
+          "$ref": "#/$defs/optionalDate"
+        },
+        "due_date": {
+          "$ref": "#/$defs/optionalDate"
+        },
+        "paid_date": {
+          "$ref": "#/$defs/optionalDate"
+        }
       }
     },
     "payerRecord": {
       "allOf": [
-        {"$ref": "#/$defs/vendorRecord"},
         {
-          "required": ["received_date", "finance_received_date", "paid_date"],
+          "$ref": "#/$defs/vendorRecord"
+        },
+        {
+          "required": [
+            "received_date",
+            "finance_received_date",
+            "paid_date"
+          ],
           "properties": {
-            "received_date": {"$ref": "#/$defs/isoDate"},
-            "finance_received_date": {"$ref": "#/$defs/isoDate"},
-            "paid_date": {"$ref": "#/$defs/isoDate"}
+            "received_date": {
+              "$ref": "#/$defs/isoDate"
+            },
+            "finance_received_date": {
+              "$ref": "#/$defs/isoDate"
+            },
+            "paid_date": {
+              "$ref": "#/$defs/isoDate"
+            }
+          }
+        }
+      ]
+    },
+    "passThroughRecord": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/vendorRecord"
+        },
+        {
+          "required": [
+            "contract_id"
+          ],
+          "properties": {
+            "contract_id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "funder_id": {
+              "type": "string"
+            },
+            "funding_basis": {
+              "type": "string",
+              "enum": [
+                "",
+                "reimbursement",
+                "advance"
+              ]
+            },
+            "service_period_end": {
+              "$ref": "#/$defs/optionalDate"
+            },
+            "submitted_date": {
+              "$ref": "#/$defs/optionalDate"
+            },
+            "submission_due_date": {
+              "$ref": "#/$defs/optionalDate"
+            },
+            "funder_invoice_date": {
+              "$ref": "#/$defs/optionalDate"
+            },
+            "funder_paid_date": {
+              "$ref": "#/$defs/optionalDate"
+            },
+            "advance_due_date": {
+              "$ref": "#/$defs/optionalDate"
+            },
+            "advance_date": {
+              "$ref": "#/$defs/optionalDate"
+            }
           }
         }
       ]

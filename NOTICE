@@ -5,8 +5,12 @@ Licensed under the Apache License, Version 2.0 (see LICENSE). The license covers
 repository: the code, the data contract in contract/, the calculator in docs/, the synthetic
 examples and reports in examples/, and the case study in case-studies/.
 
-All data in examples/ is synthetic and marked SYNTHETIC MODEL DATA. The city, its units, the
-vendors and the offers are fictional.
+Runnable model CSVs and their generated reports are marked SYNTHETIC MODEL DATA.
+The historical observations in examples/public/ are a source-attributed transcription of
+public records. Cite their original publisher. Original source documents retain their
+respective rights. Project code and compiled transcriptions are under Apache 2.0.
 
 Independent open-source project. Not affiliated with or endorsed by the City of Chicago, its
 Office of Inspector General, or Cook County.
+
+Independent open-source project. Not affiliated with or endorsed by the City of Los Angeles, the County of Los Angeles, the Los Angeles Homeless Services Authority or any of their departments.

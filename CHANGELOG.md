@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+Package and citation version stay at 0.1.0 until the Texas profile (CL04) joins; both ship together as 0.2.0.
+
+- Los Angeles: profile `pass_through` with its own submission event, a single-record schema and the rules IC-009 to IC-015; IC-016 to IC-019 stay free.
+- Los Angeles: named stretches for provider submission, linked funding, provider advances and settlement.
+- `aging`: contract aging at the close of a chosen day, in Markdown and CSV, with explicit exclusions and review flags.
+- Los Angeles case study with claims ledger, source register and data assessment; a public extract of five historical cash requests; a SYNTHETIC demonstration with its reports; a monthly report template and a field mapping.
+- Every command refuses, before writing, an output that names an input or another output, directly, through a symlink or through a hard link (exit status 2).
 - Repository: release workflow with SBOM, signed build provenance and an approval step; OpenSSF Scorecard; dependency review; weekly link check; every action pinned to a commit SHA and kept current by Dependabot; owner review through CODEOWNERS; pull request template; issue form for corrections to a fact, date or source.
 
 ## 0.1.0 (2026-12-04)

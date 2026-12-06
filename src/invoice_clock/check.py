@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal, InvalidOperation
@@ -12,6 +13,10 @@ from invoice_clock.contract import (
     CHAIN,
     CURRENCY,
     DATE_FIELDS,
+    FUNDING_BASES,
+    PASS_THROUGH,
+    PASS_THROUGH_CHAIN,
+    PASS_THROUGH_DATES,
     PAYEE_SIZES,
     Export,
     Row,
@@ -33,9 +38,19 @@ RULES: dict[str, tuple[str, str]] = {
     "IC-007": ("error", "A record ID appears more than once"),
     "IC-008": ("info", "Paid after the due date"),
 }
+PASS_THROUGH_RULES: dict[str, tuple[str, str]] = {
+    "IC-009": ("error", "The provider submitted before the service period ended"),
+    "IC-010": ("error", "Funder payment predates the funding request"),
+    "IC-011": ("error", "Funding dates need a funder ID"),
+    "IC-012": ("error", "Reimbursement is out of order on a linked invoice"),
+    "IC-013": ("error", "A provider advance follows settlement or conflicts with reimbursement"),
+    "IC-014": ("info", "Provider submission is after its scheduled due date"),
+    "IC-015": ("info", "Provider advance is after its scheduled due date"),
+}
+ALL_RULES = RULES | PASS_THROUGH_RULES
 SEVERITIES: tuple[str, ...] = ("error", "warning", "info")
-#: A due date may lie in the future; every other date may not.
-FUTURE_EXEMPT: frozenset[str] = frozenset({"due_date"})
+#: Scheduled due dates may lie in the future.
+FUTURE_EXEMPT = frozenset({"due_date", "submission_due_date", "advance_due_date"})
 
 
 @dataclass(frozen=True)
@@ -51,11 +66,11 @@ class Finding:
 
     @property
     def severity(self) -> str:
-        return RULES[self.rule][0]
+        return ALL_RULES[self.rule][0]
 
     @property
     def title(self) -> str:
-        return RULES[self.rule][1]
+        return ALL_RULES[self.rule][1]
 
     def sort_key(self) -> tuple[int, int, str, str]:
         line = self.line if self.line is not None else 10**9
@@ -76,7 +91,11 @@ class CheckResult:
         return sum(1 for finding in self.findings if finding.severity == severity)
 
     def by_rule(self) -> dict[str, int]:
-        counts: dict[str, int] = {rule: 0 for rule in RULES}
+        counts = {
+            rule: 0
+            for rule in ALL_RULES
+            if self.export.profile.name == PASS_THROUGH or rule not in PASS_THROUGH_RULES
+        }
         for finding in self.findings:
             counts[finding.rule] += 1
         return counts
@@ -104,7 +123,7 @@ def check(
     misuse_min_rows: int = 20,
     lookback_days: int = 730,
 ) -> CheckResult:
-    """Apply rules IC-001 to IC-008 to every row of the export."""
+    """Apply the export profile's rules to every row."""
     if not 0 < misuse_threshold < 1:
         raise ValueError("the misuse threshold is a share between 0 and 1, such as 0.5")
     if misuse_min_rows < 1:
@@ -158,6 +177,9 @@ def _check_row(
         found.append(Finding(rule, row.line, record_id, field, value, expected))
 
     profile = export.profile
+    pass_through = profile.name == PASS_THROUGH
+    date_fields = (*DATE_FIELDS, *PASS_THROUGH_DATES) if pass_through else DATE_FIELDS
+    chain = PASS_THROUGH_CHAIN if pass_through else CHAIN
     if not any(value.strip() for value in row.values.values()):
         add("IC-001", "(row)", "all cells empty", "one invoice per row; delete empty rows")
         return found
@@ -167,7 +189,7 @@ def _check_row(
         )
 
     for name in profile.required:
-        if name in DATE_FIELDS or name == "amount":
+        if name in date_fields or name == "amount":
             continue
         if not row.get(name):
             add("IC-001", name, "", "a value")
@@ -184,7 +206,7 @@ def _check_row(
         add("IC-001", "payee_size", size, "small, mwdbe or other")
 
     dates: dict[str, date] = {}
-    for name in DATE_FIELDS:
+    for name in date_fields:
         raw = row.get(name)
         if not raw:
             if name in profile.required:
@@ -197,7 +219,7 @@ def _check_row(
         dates[name] = parsed
 
     previous: str | None = None
-    for name in CHAIN:
+    for name in chain:
         if name not in dates:
             continue
         if previous is not None and dates[name] < dates[previous]:
@@ -269,7 +291,40 @@ def _check_row(
             f"{late} days after due_date {dates['due_date']}",
             "on or before due_date",
         )
+    if pass_through:
+        _check_pass_through(row, dates, add)
     return found
+
+
+def _check_pass_through(
+    row: Row, dates: dict[str, date], add: Callable[[str, str, str, str], None]
+) -> None:
+    def ordered(rule: str, start: str, end: str) -> None:
+        if start in dates and end in dates and dates[end] < dates[start]:
+            add(rule, end, str(dates[end]), f"on or after {start} {dates[start]}")
+
+    ordered("IC-009", "service_period_end", "submitted_date")
+    ordered("IC-010", "funder_invoice_date", "funder_paid_date")
+    for name in ("funder_invoice_date", "funder_paid_date"):
+        if name in dates and not row.get("funder_id"):
+            add("IC-011", name, str(dates[name]), "funder_id for the linked cash request")
+
+    basis = row.get("funding_basis")
+    if basis and basis not in FUNDING_BASES:
+        add("IC-001", "funding_basis", basis, "reimbursement, advance or blank")
+    if basis == "reimbursement":
+        ordered("IC-012", "submitted_date", "funder_invoice_date")
+        ordered("IC-012", "funder_paid_date", "paid_date")
+        if "advance_date" in dates:
+            add("IC-013", "advance_date", str(dates["advance_date"]), "funding_basis of advance")
+    ordered("IC-013", "advance_date", "paid_date")
+    for rule, due, actual in (
+        ("IC-014", "submission_due_date", "submitted_date"),
+        ("IC-015", "advance_due_date", "advance_date"),
+    ):
+        if due in dates and actual in dates and dates[actual] > dates[due]:
+            days_late = (dates[actual] - dates[due]).days
+            add(rule, actual, f"{days_late} calendar days after {due} {dates[due]}", f"by {due}")
 
 
 def _check_misuse(

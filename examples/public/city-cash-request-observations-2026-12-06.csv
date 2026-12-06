@@ -1,0 +1,9 @@
+# PUBLIC HISTORICAL SOURCE EXTRACT. Checked 2026-12-06. Published 2025-05-14.
+# Rows preserve cash request submissions and one documented partial payment from A&M Figure 3.23 and page 96.
+# Full settlement dates remain empty. Amounts requested are source figures and cannot establish balances.
+record_id,contract_id,submitted_date,amount_requested,currency,full_paid_date,partial_paid_date,partial_paid_amount,source_id,source_locator,checked_on
+Old-Roadmap-22,C-137223,2023-10-26,50341660,USD,,,,AM-2025,Figure-3.23-page-94,2026-12-06
+Old-Roadmap-23,C-137223,2024-05-08,13092184,USD,,,,AM-2025,Figure-3.23-page-94,2026-12-06
+New-Roadmap-1,C-144656,2024-07-10,19905182,USD,,,,AM-2025,Figure-3.23-page-94,2026-12-06
+New-Roadmap-2,C-144656,2024-08-02,35728723,USD,,2024-08-09,32700000,AM-2025,Figure-3.23-page-94-and-page-96,2026-12-06
+New-Roadmap-5,C-144656,2024-10-29,6906214,USD,,,,AM-2025,Figure-3.23-page-94,2026-12-06

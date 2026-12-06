@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from datetime import date
 
 from invoice_clock.check import CheckResult
-from invoice_clock.contract import Export, Row, parse_date
+from invoice_clock.contract import PASS_THROUGH, Export, Row, parse_date
 
 EXPORT_DATE = "export_date"
 
@@ -66,15 +66,59 @@ SEGMENTS: tuple[Segment, ...] = (
         "invoice_date",
         "paid_date",
         "the vendor's wait: invoice date to payment",
-        ("payer", "vendor"),
+        ("payer", "vendor", PASS_THROUGH),
     ),
     Segment(
         "open_age",
         "invoice_date",
         EXPORT_DATE,
         "open invoices: invoice date to export date",
-        ("vendor",),
+        ("vendor", PASS_THROUGH),
         open_only=True,
+    ),
+)
+SEGMENTS += (
+    Segment(
+        "provider_submission",
+        "service_period_end",
+        "submitted_date",
+        "service period end to actual provider submission",
+        (PASS_THROUGH,),
+    ),
+    Segment(
+        "intermediary_review",
+        "submitted_date",
+        "funder_invoice_date",
+        "provider submission to linked reimbursement request",
+        (PASS_THROUGH,),
+    ),
+    Segment(
+        "funder_wait",
+        "funder_invoice_date",
+        "funder_paid_date",
+        "linked request date to funder payment",
+        (PASS_THROUGH,),
+    ),
+    Segment(
+        "intermediary_payment",
+        "funder_paid_date",
+        "paid_date",
+        "linked reimbursement receipt to provider settlement",
+        (PASS_THROUGH,),
+    ),
+    Segment(
+        "submission_lateness",
+        "submission_due_date",
+        "submitted_date",
+        "scheduled submission due date to actual submission, signed",
+        (PASS_THROUGH,),
+    ),
+    Segment(
+        "advance_lateness",
+        "advance_due_date",
+        "advance_date",
+        "scheduled provider advance to actual provider advance, signed",
+        (PASS_THROUGH,),
     ),
 )
 
@@ -179,6 +223,9 @@ def _one(
     no_date = 0
     excluded = 0
     for row in rows:
+        if segment.name in ("intermediary_review", "intermediary_payment"):
+            if row.get("funding_basis") != "reimbursement":
+                continue
         paid = bool(row.get("paid_date"))
         if (segment.open_only and paid) or (paid_only and not paid):
             continue

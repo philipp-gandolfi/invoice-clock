@@ -1,0 +1,14 @@
+# SYNTHETIC MODEL DATA. No real records.
+# Fictional dates illustrate late submissions, open invoices and a provider advance.
+# Designed independently of the audit records. Amounts and dates are fictional.
+# calendar days: submitted_date -> as_of 2026-03-04
+# Open invoice face values. Fully unpaid invoices only.
+# omitted: error=0, missing_start=0, not_yet_started=0, settled_by_as_of=5
+as_of,line,payer_unit,contract_id,record_id,currency,amount,start_field,start_date,end_field,days_open,age_30_plus,pending_over_30,explanation
+2026-03-04,12,Intermediary-A,CONTRACT-A,SYNTHETIC-LA-006,USD,1000.00,submitted_date,2026-01-19,paid_date,44,true,true,
+2026-03-04,13,Intermediary-A,CONTRACT-B,SYNTHETIC-LA-007,USD,1000.00,submitted_date,2026-01-21,paid_date,42,true,true,
+2026-03-04,14,Intermediary-A,CONTRACT-B,SYNTHETIC-LA-008,USD,1000.00,submitted_date,2026-01-25,paid_date,38,true,true,
+2026-03-04,15,Intermediary-A,CONTRACT-B,SYNTHETIC-LA-009,USD,1000.00,submitted_date,2026-01-31,paid_date,32,true,true,
+2026-03-04,16,Intermediary-A,CONTRACT-B,SYNTHETIC-LA-010,USD,1000.00,submitted_date,2026-02-02,paid_date,30,true,false,
+2026-03-04,17,Intermediary-A,CONTRACT-B,SYNTHETIC-LA-011,USD,1000.00,submitted_date,2026-02-15,paid_date,17,false,false,
+2026-03-04,18,Intermediary-A,CONTRACT-B,SYNTHETIC-LA-012,USD,1000.00,submitted_date,2026-02-20,paid_date,12,false,false,
